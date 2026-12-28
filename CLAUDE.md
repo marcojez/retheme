@@ -3,6 +3,7 @@
 Python tool that switches, saves and restores KDE Plasma looks, with themes inspired by old
 systems and films. Start with README.md and docs/design.md; docs/plan.md says what is next.
 
+- Branches, versions and releases: CONTRIBUTING.md. Merge, push or release only when asked.
 - Tests: `python3 -m pytest` (seconds). They run in a temporary home without a session bus.
 - **Never try a look on the real desktop.** Live checks go through `tools/nested.sh`, which
   has its own home, D-Bus and display, and mounts the real home read-only. Look at its

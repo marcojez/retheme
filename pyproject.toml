@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "retheme"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Switch, save and restore KDE Plasma looks, with 29 themes inspired by old systems and films"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -20,6 +20,9 @@ dev = ["pytest", "fonttools", "PyQt6"]
 
 [project.scripts]
 retheme = "retheme.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "retheme.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
