@@ -82,16 +82,18 @@
 
 ## Install
 
-You need **Plasma 6**, **Python 3.11** or newer, **pipx** and the **Kvantum** style for Qt 6. On
+You need **Plasma 6**, **Python 3.11** or newer, **git**, **pipx** and the **Kvantum** style for Qt 6. On
 Debian, Ubuntu and their relatives:
 
 ```sh
-sudo apt install pipx qt6-style-kvantum
+sudo apt install git pipx qt6-style-kvantum
 ```
 
-Elsewhere, look for a package called `kvantum`. Then clone this repository and, inside its folder:
+Elsewhere, look for a package called `kvantum`. Then:
 
 ```sh
+git clone https://github.com/marcojez/retheme.git
+cd retheme
 pipx install .
 retheme install     # builds the themes, but does not switch to any
 ```
