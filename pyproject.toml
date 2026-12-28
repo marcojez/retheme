@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "retheme"
+version = "0.1.0"
+description = "Switch, save and restore KDE Plasma looks, with 29 themes inspired by old systems and films"
+readme = "README.md"
+requires-python = ">=3.11"
+# the code and themes are MIT; the rest is the fonts' (src/retheme/data/fonts/README.md)
+license = "MIT AND OFL-1.1 AND BSD-3-Clause AND CC-BY-SA-4.0 AND Unlicense AND LicenseRef-Kreative-Free-Use"
+license-files = ["LICENSE", "src/retheme/data/fonts/LICENSE-*.txt", "src/retheme/data/fonts/README.md"]
+dependencies = ["pillow"]
+
+[project.optional-dependencies]
+# rebuilding the bundled fonts, and the checks
+build = ["fonttools"]
+dev = ["pytest", "fonttools", "PyQt6"]
+
+[project.scripts]
+retheme = "retheme.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+retheme = ["data/*.json", "data/fonts/*", "data/previews/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
