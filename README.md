@@ -98,6 +98,9 @@ pipx install .
 retheme install     # builds the themes, but does not switch to any
 ```
 
+If the terminal answers `retheme: command not found`, run `pipx ensurepath`, open a new terminal and
+carry on with `retheme install`.
+
 **Log out and back in once**, so that Plasma notices the new fonts. That's it:
 
 ```sh
