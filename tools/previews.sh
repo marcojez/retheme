@@ -22,7 +22,10 @@ cat > ~/.place.js <<'J'
 const spots = {konsole: [60, 60, 720, 380], dolphin: [560, 230, 740, 480]};
 for (const w of workspace.windowList())
   for (const [name, [x, y, width, height]] of Object.entries(spots))
-    if (w.resourceClass.toString().includes(name)) w.frameGeometry = {x, y, width, height};
+    if (w.resourceClass.toString().includes(name)) {
+      w.frameGeometry = {x, y, width, height};
+      if (name == "dolphin") workspace.activeWindow = w;  // in front, whichever came last
+    }
 J
 konsole -e bash ~/.ls.sh >/dev/null 2>&1 &
 dolphin ~/Projects/.. >/dev/null 2>&1 & ready org.kde.dolphin-$!; settle 2

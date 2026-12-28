@@ -25,7 +25,7 @@ retheme = "retheme.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-retheme = ["data/*.json", "data/fonts/*", "data/previews/*"]
+retheme = ["data/*.json", "data/decoration/*", "data/fonts/*", "data/previews/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

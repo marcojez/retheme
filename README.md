@@ -197,6 +197,9 @@ What came with your system is only listed.
 - **Some windows need reopening.** Most follow at once, but bits of text can keep the old font, and a
   Konsole window opened before a theme was installed keeps its colours.
 - **GTK applications only get the colours**, and browsers and VS Code follow little of it.
+- **On `macintosh`, `amiga` and `atari_st`, GTK applications with a title bar of their own show no
+  window buttons.** KDE cannot make pictures of these themes' buttons for them. They still work if
+  you click where they should be.
 - **Some of `windows` and `apps`** only shows after logging in again.
 - **On `macintosh`, `atari_st`, `amiga` and `beos`** windows close on the left, as they did.
 

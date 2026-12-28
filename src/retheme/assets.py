@@ -141,6 +141,8 @@ def needs(s: Snapshot, *, fonts: bool = True) -> Iterator[Need]:
         if decoration.startswith("__aurorae__svg__"):
             yield from need("title bar theme", decoration.removeprefix("__aurorae__svg__"),
                             _data("aurorae/themes"))  # fmt: skip
+        elif s.value("kwinrc", "org.kde.kdecoration2", "library") == "org.kde.kwin.aurorae":
+            yield from need("title bar theme", decoration, _data("kwin/decorations"))
         yield from need("Konsole profile", s.value("konsolerc", "Desktop Entry", "DefaultProfile"),
                         _data("konsole"))  # fmt: skip
         if fonts:

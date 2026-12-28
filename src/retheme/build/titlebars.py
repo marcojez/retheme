@@ -32,6 +32,19 @@ LOW = {"minimize": 1}
 
 
 @dataclass(frozen=True)
+class Lines:
+    """A pattern across the title bar that stops short of the title. Aurorae cannot do that: it
+    has one picture for the whole bar and writes on it. ``decoration`` can. The frame itself
+    has pale lines instead, which text stays readable on."""
+
+    #: the title area's rows from top to bottom, active and inactive: pixels as in ``GLYPHS``,
+    #: repeated from left to right
+    rows: tuple[tuple[str, ...], tuple[str, ...]]
+    ink: tuple[str, str]  # active, inactive
+    inset: int  # from the window's edge
+
+
+@dataclass(frozen=True)
 class Frame:
     """An Aurorae frame's sizes; ``pad`` is the room around it for a glow or shadow."""
 
@@ -50,6 +63,7 @@ class Frame:
     close_width: int = 0  # of the close button, if not like the others
     #: the title area's rows from top to bottom, active and inactive, for maximised windows
     rows: tuple[tuple[str, ...], tuple[str, ...]] | None = None
+    lines: Lines | None = None
 
 
 Draw = Callable[[Canvas, int, int, bool], None]
@@ -335,20 +349,29 @@ def _beos(t: Theme) -> tuple[Frame, Draw, Callable]:
     return f, draw, button
 
 
+def _pattern(height: int, rows: dict[int, str]) -> tuple[str, ...]:
+    return tuple(rows.get(y, ".") for y in range(height))
+
+
 def _paper(t: Theme, *, line: int, stripes: str) -> tuple[Frame, Draw, Callable]:
-    """One-bit screens: a white bar with lines through it, black where it matters. The text
-    lies on the lines, which are therefore grey."""
-    ink, height = t.text, 20
-    f = Frame(top=height + 2 * line, side=line, bottom=line, title=height, edge=(line, line),
-              button=(20, 20), align="Center", title_side=3)  # fmt: skip
+    """One-bit screens: a white bar with lines (Macintosh) or dots (GEM) on both sides of the
+    title, black where it matters. Inactive bars are plain."""
+    ink, size = t.text, 24  # the buttons are as high as the bar
+    f = Frame(top=size + 2 * line, side=line, bottom=line, title=size, edge=(line, line),
+              button=(size, size), align="Center",
+              title_side=-line if stripes == "dots" else 3)  # fmt: skip
     grey = mix(t.title, ink, 0.3)
+    lined = {"lines": range(4, 21, 2), "dots": range(4, 20, 3), "": ()}[stripes]
 
     def rows(active: bool) -> tuple[str, ...]:
         fill = t.title if active else t.caption
-        lined = range(4, 17, 2) if stripes == "lines" else range(3, 18, 3)
-        return tuple(grey if active and stripes and y in lined else fill for y in range(height))
+        return tuple(grey if active and y in lined else fill for y in range(size))
 
     f = replace(f, rows=(rows(True), rows(False)))
+    if stripes:
+        marks = {y: "#" for y in lined} if stripes == "lines" else {
+            y: "##.." for y in range(3, 21) if (y - 3) % 4 < 2}  # fmt: skip
+        f = replace(f, lines=Lines((_pattern(size, marks), _pattern(size, {})), (ink, ink), line))
 
     def draw(c: Canvas, w: int, h: int, active: bool) -> None:
         c.rect(0, 0, w, h, ink)
@@ -362,28 +385,28 @@ def _paper(t: Theme, *, line: int, stripes: str) -> tuple[Frame, Draw, Callable]
         down = state.startswith("pressed")
         lit = down or state.startswith("hover")
         if stripes == "lines":  # a Macintosh box, clear of the lines
-            c.rect(2, 2, 16, 16, paper)
-            _rings(c, 4, 4, 12, 12, ((colour, colour),))
+            c.rect(3, 3, 18, 18, paper)
+            _rings(c, 5, 5, 14, 14, ((colour, colour),))
             if down:
-                c.rect(5, 5, 10, 10, colour)
+                c.rect(6, 6, 12, 12, colour)
             elif name in ("maximize", "restore"):
-                _rings(c, 4, 4, 8, 8, ((colour, colour),))
+                _rings(c, 5, 5, 9, 9, ((colour, colour),))
             elif name == "minimize":
-                c.rect(5, 9, 10, 1, colour)
-                c.rect(5, 11, 10, 1, colour)
+                c.rect(6, 10, 12, 1, colour)
+                c.rect(6, 13, 12, 1, colour)
             elif name != "close":
-                _centred(c, GLYPHS[name], 20, 20, colour)
+                _centred(c, GLYPHS[name], size, size, colour)
             if lit and not down and name == "close":
-                _centred(c, GLYPHS[name], 20, 20, colour)
+                _centred(c, GLYPHS[name], size, size, colour)
             return
-        c.rect(0, 0, 20, 20, colour if down else paper)
-        c.rect(0, 0, line, 20, colour)
-        c.rect(20 - line, 0, line, 20, colour)
+        c.rect(0, 0, size, size, colour if down else paper)
+        c.rect(0, 0, line, size, colour)
+        c.rect(size - line, 0, line, size, colour)
         mark = {"maximize": _GEM_FULL, "restore": _GEM_FULL, "close": _GEM_CLOSE}.get(
             name, GLYPHS[name])  # fmt: skip
-        _centred(c, mark, 20, 20, paper if down else colour)
+        _centred(c, mark, size, size, paper if down else colour)
         if lit and not down:
-            _rings(c, line, 0, 20 - 2 * line, 20, ((colour, colour),))
+            _rings(c, line, 0, size - 2 * line, size, ((colour, colour),))
 
     return f, draw, button
 
@@ -401,7 +424,7 @@ def _mac(t: Theme) -> tuple[Frame, Draw, Callable]:
 
 
 def _gem(t: Theme) -> tuple[Frame, Draw, Callable]:
-    return _paper(t, line=1, stripes="wide")
+    return _paper(t, line=1, stripes="dots")
 
 
 def _zx81(t: Theme) -> tuple[Frame, Draw, Callable]:
@@ -418,7 +441,7 @@ _DOS_MARKS = {
 
 def _dos(t: Theme) -> tuple[Frame, Draw, Callable]:
     """A double line around the window; the buttons in brackets, "[■]"."""
-    f = Frame(top=22, side=6, bottom=6, title=18, edge=(2, 2), button=(24, 18), align="Center",
+    f = Frame(top=26, side=6, bottom=6, title=22, edge=(2, 2), button=(24, 22), align="Center",
               gap=0, title_side=2)  # fmt: skip
 
     def draw(c: Canvas, w: int, h: int, active: bool) -> None:
@@ -426,9 +449,9 @@ def _dos(t: Theme) -> tuple[Frame, Draw, Callable]:
         c.rect(0, 0, w, h, t.bg)
         for i in (1, 3) if active else (2,):
             _rings(c, i, i, w - 2 * i, h - 2 * i, ((line, line),))
-        c.rect(0, 0, w, 20, t.title if active else t.caption)
+        c.rect(0, 0, w, 24, t.title if active else t.caption)
         _rings(c, 0, 0, w, h, ((line, line),))  # the title may have the desktop's colour
-        c.rect(6, 20, w - 12, h - 26, t.bg)
+        c.rect(6, 24, w - 12, h - 30, t.bg)
 
     def button(c: Canvas, name: str, state: str) -> None:
         active = "inactive" not in state
@@ -438,36 +461,41 @@ def _dos(t: Theme) -> tuple[Frame, Draw, Callable]:
         if down or state.startswith("hover"):
             fill = t.highlight if t.highlight != back else ink
             back, ink = fill, legible(t.highlight_text, fill)
-            c.rect(0, 1, 24, 16, back)
+            c.rect(0, 2, 24, 18, back)
         for x, way in ((2, 1), (20, -1)):
-            c.rect(x, 3, 2, 12, ink)
-            c.rect(min(x, x + 2 * way), 3, 4, 2, ink)
-            c.rect(min(x, x + 2 * way), 13, 4, 2, ink)
+            c.rect(x, 5, 2, 12, ink)
+            c.rect(min(x, x + 2 * way), 5, 4, 2, ink)
+            c.rect(min(x, x + 2 * way), 15, 4, 2, ink)
         mark = ink
         if name == "close" and active and not down:
             mark = legible(mix("#55ff55", ink, 0), back, 2.5)
-        _centred(c, _DOS_MARKS.get(name, GLYPHS[name]), 24, 18, mark)
+        _centred(c, _DOS_MARKS.get(name, GLYPHS[name]), 24, 22, mark)
 
     return f, draw, button
 
 
 def _workbench(t: Theme) -> tuple[Frame, Draw, Callable]:
-    """Amiga: a white bar with two blue lines, and gadgets of blue, white and orange."""
-    f = Frame(top=24, side=4, bottom=4, title=20, edge=(2, 2), button=(24, 20), align="Left",
+    """Amiga: a white bar with two blue lines, and gadgets of blue, white and orange. Workbench
+    left out every fourth pixel of an inactive window's bar, which makes its lines wavy."""
+    f = Frame(top=28, side=4, bottom=4, title=24, edge=(2, 2), button=(24, 24), align="Left",
               title_side=-2, text_gap=8)  # fmt: skip
+    lined = (5, 6, 7, 8, 15, 16, 17, 18)
 
     def rows(active: bool) -> tuple[str, ...]:
         fill = t.title if active else t.caption
         faint = mix(fill, t.bg if active else t.text, 0.28)
-        return tuple(faint if y in (4, 5, 14, 15) else fill for y in range(20))
+        return tuple(faint if y in lined else fill for y in range(24))
 
-    f = replace(f, rows=(rows(True), rows(False)))
+    wavy = {y: ".###" if y in (5, 6, 15, 16) else "##.#" for y in lined}
+    f = replace(f, rows=(rows(True), rows(False)), lines=Lines(
+        (_pattern(24, dict.fromkeys(lined, "#")), _pattern(24, wavy)),
+        (t.bg, mix(t.caption, t.caption_text, 0.7)), 2))  # fmt: skip
 
     def draw(c: Canvas, w: int, h: int, active: bool) -> None:
         c.rect(0, 0, w, h, t.text)
         _rows(c, 2, 2, w - 4, rows(active))
-        c.rect(2, 22, w - 4, 2, t.text if active else mix(t.text, t.bg, 0.4))
-        c.rect(2, 24, w - 4, h - 26, t.bg)
+        c.rect(2, 26, w - 4, 2, t.text if active else mix(t.text, t.bg, 0.4))
+        c.rect(2, 28, w - 4, h - 30, t.bg)
 
     def button(c: Canvas, name: str, state: str) -> None:
         active = "inactive" not in state
@@ -475,20 +503,20 @@ def _workbench(t: Theme) -> tuple[Frame, Draw, Callable]:
         hot = t.highlight if state.startswith(("hover", "pressed")) else blue
         if state.startswith("pressed"):
             paper, blue = blue, paper
-        c.rect(0, 0, 24, 20, paper)
-        c.rect(0, 0, 2, 20, blue)
-        c.rect(22, 0, 2, 20, blue)
+        c.rect(0, 0, 24, 24, paper)
+        c.rect(0, 0, 2, 24, blue)
+        c.rect(22, 0, 2, 24, blue)
         if name == "close":
-            c.rect(6, 4, 12, 12, blue)
-            c.rect(8, 6, 8, 8, paper)
-            c.rect(10, 8, 4, 4, hot if hot != blue else BLACK)
+            c.rect(6, 6, 12, 12, blue)
+            c.rect(8, 8, 8, 8, paper)
+            c.rect(10, 10, 4, 4, hot if hot != blue else BLACK)
         elif name in ("maximize", "restore", "minimize"):  # the two depth gadgets
-            front, back = ((9, 8), (5, 4)) if name != "minimize" else ((5, 4), (9, 8))
+            front, back = ((9, 10), (5, 6)) if name != "minimize" else ((5, 6), (9, 10))
             for (x, y), fill in ((back, blue), (front, hot if hot != blue else BLACK)):
                 c.rect(x, y, 10, 8, blue)
                 c.rect(x + 2, y + 2, 6, 4, fill if (x, y) == front else paper)
         else:
-            _centred(c, GLYPHS[name], 24, 20, blue)
+            _centred(c, GLYPHS[name], 24, 24, blue)
 
     return f, draw, button
 

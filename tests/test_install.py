@@ -69,6 +69,20 @@ def test_missing_parts_are_found(home, quick_wallpapers):
     assert "colour scheme “RethemeWin95”" in assets.missing(s, fonts=False)
 
 
+def test_looks_saved_with_the_old_title_bars_still_load(home, quick_wallpapers):
+    """These had Aurorae's before their titles got a box."""
+    for name in ("macintosh", "amiga", "atari_st"):
+        t = themes()[name]
+        install.install(t)
+        s = Snapshot.load(paths.installed() / name / "snapshot.json")
+        assert not any("title bar" in m for m in assets.missing(s, fonts=False))
+        chosen = s.parts["look"]["kwinrc"]["org.kde.kdecoration2"]
+        chosen |= {"library": "org.kde.kwin.aurorae.v2", "theme": f"__aurorae__svg__{t.asset}"}
+        assert not any("title bar" in m for m in assets.missing(s, fonts=False))
+        chosen |= {"library": "org.kde.kwin.aurorae", "theme": "Gone"}
+        assert "title bar theme “Gone”" in assets.missing(s, fonts=False)
+
+
 def test_wallpapers_are_pictures(home):
     from retheme.build import wallpaper
 

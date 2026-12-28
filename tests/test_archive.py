@@ -195,3 +195,14 @@ def test_a_damaged_archive_leaves_nothing_behind(look, tmp_path, move):
     with pytest.raises(archive.ArchiveError):
         archive.restore(tmp_path / "x.retheme", "x")
     assert not (paths.data() / "icons").exists() and not list(paths.snapshots().iterdir())
+
+
+def test_title_bars_in_qml_come_along(look, tmp_path, move):
+    write(paths.data() / "kwin/decorations/Boxed/contents/ui/main.qml", "Item {}")
+    look.parts["look"]["kwinrc"] = {
+        "org.kde.kdecoration2": {"library": "org.kde.kwin.aurorae", "theme": "Boxed"}}  # fmt: skip
+    look.save(look.folder)
+    archive.export(look, tmp_path / "x.retheme")
+    move()
+    archive.restore(tmp_path / "x.retheme", "x")
+    assert (paths.data() / "kwin/decorations/Boxed/contents/ui/main.qml").read_text() == "Item {}"

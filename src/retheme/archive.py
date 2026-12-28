@@ -27,7 +27,7 @@ SUFFIX = ".retheme"
 HOME = "@HOME@"  # stands for the home folder in an archive's settings
 #: the only places an archive may add themes, icons and fonts to
 PLACES = re.compile(
-    r"data/(icons|color-schemes|konsole|wallpapers|aurorae/themes|themes"
+    r"data/(icons|color-schemes|konsole|wallpapers|aurorae/themes|kwin/decorations|themes"
     r"|plasma/(look-and-feel|desktoptheme|plasmoids))/[^/]+"
     r"|data/fonts/.+|config/Kvantum/[^/]+|home/\.(icons|themes)/[^/]+|home/\.fonts/.+"
 )

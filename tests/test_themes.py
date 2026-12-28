@@ -1,13 +1,16 @@
 """Every theme: readable colours, and no reference to a shape that is not drawn."""
 
+import json
 import re
 import xml.etree.ElementTree as ET
 
 import pytest
 
-from retheme.build import aurorae, colorscheme, konsole, kvantum, package, plasmastyle
+from retheme.build import (
+    aurorae, colorscheme, decoration, konsole, kvantum, package, plasmastyle,
+)  # fmt: skip
 from retheme.build.skins import for_dolphin, skin_for
-from retheme.build.skins import skin_for
+from retheme.build.titlebars import FAMILIES
 from retheme.colour import contrast
 from retheme.svg import EDGE
 from retheme.theme import (
@@ -124,6 +127,39 @@ def test_repeated_pieces_of_the_frame_have_no_seams(t):
         for piece, axis in (("top", 0), ("bottom", 0), ("left", 1), ("right", 1)):
             for shape in pixels(svg, f"{prefix}-{piece}"):
                 assert (shape[axis], shape[axis + 2]) == (0, EDGE), (prefix, piece)
+
+
+@each
+def test_titles_do_not_lie_on_lines(t):
+    """Where the bar has a pattern, the decoration that stops it at the title is used."""
+    files, chosen = decoration.build(t), package.settings(t)["kwinrc"]["org.kde.kdecoration2"]
+    lines = FAMILIES[t.recipe.relief](t)[0].lines
+    assert bool(files) == bool(lines)
+    if not lines:
+        assert chosen["theme"] == f"__aurorae__svg__{t.asset}"
+        return
+    assert (chosen["library"], chosen["theme"]) == ("org.kde.kwin.aurorae", t.asset)
+    assert json.loads(files["metadata.json"])["KPlugin"]["Id"] == t.asset
+    look = dict(re.findall(r"property var (\w+): (.+)", files["contents/ui/Look.qml"]))
+    code = "".join(files[f"contents/ui/{name}"] for name in decoration.CODE)
+    assert set(re.findall(r"theme\.(\w+)", code)) == set(look)
+    names = [n for line in re.findall(r" picture: (.+)", code) for n in re.findall(r'"(\w+)"', line)]
+    assert {"close", "minimize", "maximize", "restore"} < set(names)
+    for name in names:
+        assert f"contents/pictures/{name}.svg" in files
+    for paper, text in zip(json.loads(look["paper"]), json.loads(look["text"]), strict=True):
+        assert contrast(paper, text) >= 4.5
+    for rows in lines.rows:
+        assert len(rows) == int(look["title"])
+        assert all(EDGE % len(row) == 0 for row in rows)  # or the repeated pieces do not match
+    assert "#" in "".join(lines.rows[0])
+
+
+@each
+def test_title_bars_leave_room_around_the_text(t):
+    """The pixel fonts are 14 to 16 pixels high; bars copied from the originals are exempt."""
+    f = FAMILIES[t.recipe.relief](t)[0]
+    assert f.top >= (23 if t.recipe.relief in ("win95", "win31", "beos") else 26)
 
 
 @each

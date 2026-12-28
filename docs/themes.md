@@ -5,8 +5,8 @@
    and pointer that are installed.
 2. If no relief fits, write one and add it to `FAMILIES`: widgets and panel in
    `build/skins_bevel.py`, `skins_flat.py` or `skins_glossy.py`, the title bar in
-   `build/titlebars.py`. Wallpapers go by theme (`DRAWN` in `build/wallpaper.py`; a plain
-   colour otherwise).
+   `build/titlebars.py` (give its `Frame` `Lines` if they should stop at the title). Wallpapers
+   go by theme (`DRAWN` in `build/wallpaper.py`; a plain colour otherwise).
 3. For a font that is not bundled yet, add it to `tools/build_fonts.py`, run that, and read
    [fonts.md](fonts.md) first, for what licences allow. Pixel fonts also go into `PIXEL_FONTS`
    in `build/fontconfig.py`.

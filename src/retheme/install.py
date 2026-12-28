@@ -10,7 +10,8 @@ from pathlib import Path
 
 from retheme import paths
 from retheme.build import (
-    aurorae, colorscheme, fontconfig, konsole, kvantum, package, plasmastyle, preview, wallpaper,
+    aurorae, colorscheme, decoration, fontconfig, konsole, kvantum, package, plasmastyle, preview,
+    wallpaper,
 )  # fmt: skip
 from retheme.kconfig import write_atomic
 from retheme.snapshot import Snapshot, Wallpaper
@@ -30,6 +31,7 @@ def files(t: Theme) -> dict[Path, bytes]:
         (config / "Kvantum" / t.asset, kvantum.build(t)),
         (config / "Kvantum" / t.dolphin, kvantum.build_dolphin(t)),
         (data / "aurorae/themes" / t.asset, aurorae.build(t)),
+        (data / "kwin/decorations" / t.asset, decoration.build(t)),
         (data / "plasma/desktoptheme" / t.asset, plasmastyle.build(t)),
         (data / "plasma/look-and-feel" / t.package, package.build(t)),
     ):

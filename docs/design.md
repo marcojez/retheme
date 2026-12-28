@@ -60,6 +60,12 @@ and for packing.
 bevels, and the other modules in `build/` draw those for Kvantum (widgets), Aurorae (title
 bars) and Plasma (panels, popups).
 
+Aurorae has one picture for the whole title bar and writes the title on it, so it cannot stop
+lines at the text. Themes whose title bar has `Lines` (`macintosh`, `amiga`, `atari_st`) therefore
+use a KWin decoration in QML instead (`build/decoration.py`, `data/decoration`), which shows the
+same pictures and adds the lines or dots and a box for the title. Their Aurorae themes are still installed,
+as "(old)": looks saved earlier refer to them.
+
 `install.py` records every file it writes and refuses to replace one it did not write.
 
 ## Seen while testing (Plasma 6.7)
@@ -96,3 +102,9 @@ bars) and Plasma (panels, popups).
   gives those a 5 px grab area by itself.
 - Aurorae repeats the middle piece of a title bar: an upright line or a corner that reaches into
   it shows up every few pixels.
+- In QML decorations, KWin's own `DecorationButton` still acts if the pointer is dragged off it
+  before the mouse button is released, so ours is another. If the screen's scale changes, KSvg
+  pictures of windows that are already open are enlarged, not drawn again: `smooth: false` keeps
+  them sharp.
+- KDE draws the window buttons of GTK programs from the decoration in use. For QML ones, its own
+  Plastik included, the pictures come out empty.

@@ -17,7 +17,7 @@ mkdir -p "$home/.local/share/fonts" "$home/.config" "$run"; chmod 700 "$run"
 # the user's own Iosevka and icons, which some themes expect on the system
 if [ -n "${NESTED_LINK:-}" ]; then
   rmdir "$home/.local/share/fonts" 2>/dev/null || true
-  for d in fonts icons aurorae plasma color-schemes konsole wallpapers; do
+  for d in fonts icons aurorae kwin plasma color-schemes konsole wallpapers; do
     [ -e "$home/.local/share/$d" ] || ln -s "$HOME/.local/share/$d" "$home/.local/share/$d"
   done
 fi

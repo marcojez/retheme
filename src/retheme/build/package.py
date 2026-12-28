@@ -6,7 +6,7 @@ import hashlib
 import json
 
 from retheme import LICENCE
-from retheme.build import colorscheme
+from retheme.build import colorscheme, decoration
 from retheme.theme import Theme, themes
 
 SPLASH = "org.kde.breeze.desktop"
@@ -25,9 +25,7 @@ def defaults(t: Theme) -> dict[str, dict[str, dict[str, str]]]:
         "ksplashrc": {"KSplash": {"Engine": "KSplashQML", "Theme": SPLASH}},
         "kwinrc": {
             "org.kde.kdecoration2": {
-                "NoPlugin": "false",
-                "library": "org.kde.kwin.aurorae.v2",
-                "theme": f"__aurorae__svg__{t.asset}",
+                "NoPlugin": "false", **decoration.choice(t),
             }
         },
         "plasmarc": {"Theme": {"name": t.asset}},
@@ -58,8 +56,7 @@ def settings(t: Theme) -> dict[str, dict[str, dict[str, str | None]]]:
         "kcminputrc": {"Mouse": {"cursorTheme": t.recipe.cursors}},
         "kwinrc": {
             "org.kde.kdecoration2": {
-                "library": "org.kde.kwin.aurorae.v2",
-                "theme": f"__aurorae__svg__{t.asset}",
+                **decoration.choice(t),
                 "ButtonsOnLeft": t.recipe.buttons[0], "ButtonsOnRight": t.recipe.buttons[1],
                 "NoPlugin": "false",
                 "BorderSize": "Normal", "BorderSizeAuto": "false",

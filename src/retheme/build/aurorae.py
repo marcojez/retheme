@@ -93,11 +93,13 @@ def build(t: Theme) -> dict[str, str]:
             width = f.close_width if name == "close" and f.close_width else f.button[0]
             s.add(f"{state}-center", width, f.button[1], lambda c, n=name, k=state: button(c, n, k))
         files[f"{name}.svg"] = s.text()
-    about = {"Id": t.asset, "Name": t.name, "Description": f"{t.name} title bars",
+    # ``decoration`` replaces those with lines; they stay for looks saved with them
+    label = f"{t.name} (old)" if f.lines else t.name
+    about = {"Id": t.asset, "Name": label, "Description": f"{t.name} title bars",
              "Authors": [{"Name": "retheme"}], "License": LICENCE, "Version": "1.0"}  # fmt: skip
     files["metadata.json"] = json.dumps({"KPlugin": about}, indent=4) + "\n"
     files["metadata.desktop"] = (
-        f"[Desktop Entry]\nName={t.name}\nX-KDE-PluginInfo-Author=retheme\n"
+        f"[Desktop Entry]\nName={label}\nX-KDE-PluginInfo-Author=retheme\n"
         f"X-KDE-PluginInfo-Name={t.asset}\nX-KDE-PluginInfo-Version=1.0\n"
         f"X-KDE-PluginInfo-License={LICENCE}\nType=Service\n"
     )
