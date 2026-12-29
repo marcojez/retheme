@@ -5,5 +5,6 @@
    settings, extra paths.
 3. **Export and the other themes** (done): snapshots as files with just what they use, and the
    other 26 themes.
+4. **Themes in layers** (designed, not built): [layers.md](layers.md).
 
 Ideas, not planned: icon sets of the period (Chicago95); panel layouts to go with some themes.
