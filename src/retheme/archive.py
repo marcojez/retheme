@@ -396,6 +396,13 @@ def restore(file: Path, name: str | None = None, origin: str = "") -> Report:
         return pack.take(origin or source.of_file(file), name)
 
 
+def _icons_here(name: str) -> bool:
+    """Whether this is in an icon theme that is here. It would be left out later, too, but the
+    larger ones have 20,000 files."""
+    found = re.match(r"(?:\./)?(?:[^/]+/)?assets/data/icons/([^/]+)/", name)
+    return bool(found) and found[1] != ".." and (paths.data() / "icons" / found[1]).is_dir()
+
+
 def _unpack(file: Path, work: Path, called: str) -> None:
     try:
         if zipfile.is_zipfile(file):
@@ -404,6 +411,8 @@ def _unpack(file: Path, work: Path, called: str) -> None:
         with tarfile.open(file, "r:*") as tar:
             size = 0
             for member in tar:
+                if _icons_here(member.name):
+                    continue
                 size += member.size
                 if size > LARGEST:
                     raise ArchiveError(f"{called} is larger than {LARGEST >> 30} GB unpacked")
@@ -422,6 +431,8 @@ def _unzip(file: Path, work: Path, called: str) -> None:
         if sum(i.file_size for i in pack.infolist()) > LARGEST:
             raise ArchiveError(f"{called} is larger than {LARGEST >> 30} GB unpacked")
         for info in pack.infolist():
+            if _icons_here(info.filename):
+                continue
             mode = info.external_attr >> 16
             if stat.S_ISLNK(mode):
                 links.append((info.filename, pack.read(info).decode()))

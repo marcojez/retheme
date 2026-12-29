@@ -391,7 +391,8 @@ def _fetch(args: argparse.Namespace, work) -> None:
             if more:
                 print(f"That leaves out {phrase(more)}; with them: retheme {v.name}:all")
     if result.current:
-        print(f"Up to date: {', '.join(result.current)}")
+        some = result.current
+        print(f"Up to date: {', '.join(some) if len(some) < 8 else f'{len(some)} themes'}")
     store.tidy()
     for ref in {Ref.parse(r) for r in state.loaded().values()}:
         top = store.newest(ref.name)

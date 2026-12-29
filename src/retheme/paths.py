@@ -62,6 +62,11 @@ def find_config(relative: str) -> Path | None:
     return next((d / relative for d in folders if (d / relative).exists()), None)
 
 
+def own_data() -> list[Path]:
+    """The user's data folder, and those of versions that are searched, too."""
+    return [data(), *(f / "data" for f in _also)]
+
+
 def found(path: Path) -> Path | None:
     """The file or folder itself, or where a version that is not in KDE's folders has it."""
     try:

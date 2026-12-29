@@ -3,7 +3,7 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-## Next
+## 0.3.0
 
 **The themes are no longer part of the program.** They have [a repository of their own](https://github.com/marcojez/retheme-default-themes),
 and `retheme install` downloads them. Those you have stay as they are.

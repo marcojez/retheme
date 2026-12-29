@@ -118,6 +118,25 @@ def test_all_default_themes_and_one(site, capsys):
     assert not list(paths.themes().glob(".*")), "nothing is left lying around"
 
 
+def test_an_update_is_not_called_incomplete(site, capsys, monkeypatch):
+    """Even if it is only put in its place later, as what is here has a later date."""
+    monkeypatch.undo()
+    monkeypatch.setenv("HOME", str(site.tmp / "user"))
+    site.patch = monkeypatch
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent")
+    for name in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(archive.assets, "icon_folder", lambda name: site.tmp)
+    site.publish()
+    cli.main(["install", "win95"])
+    store.rewrite(store.newest("win95"), date="2030-01-01T00:00:00+00:00")
+    site.publish(win95=packs.NEW_PROFILE)
+    capsys.readouterr()
+    cli.main(["update"])
+    said = capsys.readouterr().out
+    assert "Installed win95@" in said and "still missing" not in said
+
+
 def test_an_update_and_an_older_version(site, capsys):
     site.publish()
     cli.main(["install"])
@@ -129,6 +148,7 @@ def test_an_update_and_an_older_version(site, capsys):
     new = store.newest("win95")
     said = capsys.readouterr().out
     assert new.hash != old.hash and len(store.versions("win95")) == 2
+    assert "still missing" not in said
     assert f"The desktop still has {old.ref.short}" in said and "Up to date: amiga@" in said
     cli.main(["remove", new.ref.short]), cli.main(["remove", old.ref.short, "--force"])
     cli.main(["install", f"win95@{old.hash[:6]}"])
