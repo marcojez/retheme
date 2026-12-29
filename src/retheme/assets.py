@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
@@ -114,6 +115,17 @@ def _applet(name: str) -> Path | None:
     )  # fmt: skip
 
 
+def kate_colours(name: str) -> Path | None:
+    """A colour theme in the user's folder. Its file may be called anything."""
+    for path in sorted((paths.data() / "org.kde.syntax-highlighting/themes").glob("*.theme")):
+        try:
+            if json.loads(path.read_text(encoding="utf-8"))["metadata"]["name"] == name:
+                return path
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 def _data(folder: str, suffix: str = "") -> Callable[[str], Path | None]:
     return lambda name: paths.find_data(f"{folder}/{name}{suffix}")
 
@@ -152,6 +164,9 @@ def needs(s: Layer, *, fonts: bool = True,
                         _data("kwin/decorations"))  # fmt: skip
     yield from need("look.apps.konsole", "Konsole profile",
                     s.value("konsolerc", "Desktop Entry", "DefaultProfile"), _data("konsole"))  # fmt: skip
+    colours = s.value("katerc", "KTextEditor Renderer", "Color Theme") or ""
+    if colours.startswith("Retheme-"):  # others may come with Kate
+        yield from need("look.apps.kate", "Kate colours", colours, kate_colours)
     if fonts:
         yield from _fonts(((part, s.value("kdeglobals", group, key)) for part, group, key in (
             ("look.fonts.interface", "General", "font"), ("look.fonts.fixed", "General", "fixed"),
@@ -186,6 +201,9 @@ def extras(s: Layer) -> Iterator[Need]:
         queue += [p.strip() for p in parents.split(",")]
     fonts = [("look.fonts.interface", s.value("kdeglobals", "General", k))
              for k in ("menuFont", "toolBarFont", "smallestReadableFont")]  # fmt: skip
+    name = s.value("katerc", "KTextEditor Renderer", "Color Theme")
+    if name and (path := kate_colours(name)):
+        yield Need("Kate colours", name, (path,), "look.apps.kate")
     profile = s.value("konsolerc", "Desktop Entry", "DefaultProfile")
     file = paths.find_data(f"konsole/{profile}") if profile else None
     if file:

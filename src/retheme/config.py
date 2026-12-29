@@ -156,10 +156,12 @@ def keep_loading(names: list[str]) -> None:
     text = file().read_text(encoding="utf-8") if file().exists() else default()
     rule = f"""
 # Written by retheme: you saved these before version 0.2, when loading one only brought back
-# its look and what is on the panels and the desktop. This keeps it so. Delete the rule to have everything loaded.
+# its look and what is on the panels and the desktop. This keeps it so. Delete the rule to have
+# everything loaded.
 [[load]]
 themes = '{pattern}'
 include = ["look", "panels", "menubar", "desktop"]
+exclude = ["look.switcher", "look.apps.kate"]
 """
     write_atomic(file(), (text.rstrip("\n") + "\n\n" + rule).encode())
 

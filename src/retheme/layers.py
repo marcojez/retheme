@@ -18,10 +18,10 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import layout, paths, personal, shortcuts
+from retheme import jsonc, layout, paths, personal, shortcuts
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
-    APPLETS, BAR, LAYOUT, MENU, PARTS, PERSONAL, Settings, part_of, within,
+    APPLETS, BAR, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
 )  # fmt: skip
 
 FORMAT = 2
@@ -261,6 +261,9 @@ def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
         for name, digest in names.items():
             where = "extra" if old == "extra" else _with_tree(name)
             parts.setdefault(where, Content()).files[name] = digest
+    for name in ("look.switcher", *MAYBE):  # not known to 0.1
+        if name in parts and not parts[name].settings:
+            del parts[name]
     if "panels" in parts:
         _take_out_personal(parts)
     if d["wallpapers"]:
@@ -344,6 +347,15 @@ def digest(path: Path) -> str | None:
         return None
 
 
+def absent(file: str, config: Path) -> bool:
+    """Whether a file is of a program that is not there, or that is no use as it is."""
+    if not any(file in PARTS[p].files for p in MAYBE):
+        return False
+    path = config / file
+    there = path.parent.is_dir() if path.suffix == ".json" else path.exists()
+    return not there or jsonc.read(path) is None
+
+
 # ------------------------------------------------------------------ taking one
 
 
@@ -362,7 +374,7 @@ def capture(
     wanted = [p for p in PARTS if p in set(parts)]
     taken = {p: Content(theme=name, source=where) for p in wanted}
     for file in dict.fromkeys(f for p in wanted for f in PARTS[p].files):
-        content = KFile.read(config / file)
+        content = jsonc.read(config / file) or KFile()
         for group in content.groups():
             for key, value in content.items(group).items():
                 part = part_of(file, group, key)
@@ -384,6 +396,9 @@ def capture(
         package = config / "kdedefaults" / "package"
         taken["look.colors"].package = package.read_text().strip() if package.exists() else None
     taken.pop("look.wallpaper", None)
+    for part in MAYBE:
+        if all(absent(file, config) for file in PARTS[part].files):
+            taken.pop(part, None)
     if "extra" in taken and not taken["extra"].files:
         del taken["extra"]
     now = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -465,7 +480,8 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
     edited: dict[str, KFile] = {}
 
     def compare(part: str, file: str, wanted: dict, present: dict, content: KFile,
-                parts: Mapping[str, str] = MappingProxyType({})) -> None:  # fmt: skip
+                own: Mapping = MappingProxyType({})) -> None:  # fmt: skip
+        """``own``: groups, or (group, key), that are in another part than the rest."""
         if not within(part, "shortcuts"):  # those of programs the theme does not know stay
             wanted |= {name: None for name in present if name not in wanted}
         set_names = {(g, base_name(k)) for (g, k), v in wanted.items() if v is not None}
@@ -475,11 +491,12 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
                 continue  # the same key with other options is about to be set
             if within(part, "shortcuts") and shortcuts.same(group, key, old, value):
                 continue
-            if old != value or (value is not None and (group, key) not in present):
+            if not content.same(old, value) or (value is not None and (group, key) not in present):
                 content.set(group, key, value)
                 if value is None:
                     content.drop_empty(group)
-                changes.append(Change(file, group, key, old, value, parts.get(group, part)))
+                owner = own.get((group, base_name(key)), own.get(group, part))
+                changes.append(Change(file, group, key, old, value, owner))
                 edited[file] = content
 
     files: dict[str, list[str]] = {}
@@ -490,13 +507,16 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
         for file, groups in zip((APPLETS, layout.VIEWS), _planned(target), strict=True):
             files.pop(file, None)
             now = _groups(config / file)
-            tops = {**dict.fromkeys(layout.split(now)[0], "desktop"),
-                    **dict.fromkeys(layout.split(groups)[0], "desktop")}  # fmt: skip
+            own = {**dict.fromkeys(layout.split(now)[0], "desktop"),
+                   **dict.fromkeys(layout.split(groups)[0], "desktop"),
+                   **personal.owners(now), **personal.owners(groups)}  # fmt: skip
             compare("panels", file, {(g, k): v for g, keys in groups.items() for k, v in keys.items()},
                     {(g, k): v for g, keys in now.items() for k, v in keys.items()},
-                    KFile.read(config / file), tops if file == APPLETS else {})  # fmt: skip
+                    KFile.read(config / file), own if file == APPLETS else {})  # fmt: skip
     for file, names in files.items():
-        content = KFile.read(config / file)
+        if absent(file, config):
+            continue
+        content = jsonc.read(config / file) or KFile()
         present: dict[str, dict] = {}
         for group in content.groups():
             for key, value in content.items(group).items():

@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
-from retheme import assets, choose, compare, config, layout, paths, personal, state, store, switch
+from retheme import assets, choose, compare, config, jsonc, layout, paths, personal, state, store, switch
 from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import (
     APPLETS, BAR, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
@@ -141,6 +141,10 @@ def _words(layer: Layer, part: str) -> str:
         "look.splash": lambda: value("ksplashrc", "KSplash", "Theme"),
         "look.apps.konsole": lambda: value("konsolerc", "Desktop Entry", "DefaultProfile"
                                            ).removesuffix(".profile"),
+        "look.apps.kate": lambda: value("katerc", "KTextEditor Renderer", "Color Theme"),
+        "look.apps.vscode": lambda: next((json.loads(jsonc.plain(v)) for groups in
+                                          content.settings.values() for v in (
+            groups.get("", {}).get("workbench.colorTheme"),) if v), ""),
         "panels": panels,
         BAR: lambda: {"global": "at the top of the screen", "window": "in each window"}[
             layout.stored(content.personal)] if content.personal else "",

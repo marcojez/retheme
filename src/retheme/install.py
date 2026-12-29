@@ -11,13 +11,14 @@ from importlib import resources
 
 from retheme import layout, paths, store
 from retheme.build import (
-    aurorae, colorscheme, decoration, fontconfig, konsole, kvantum, package, panels, plasmastyle,
+    aurorae, colorscheme, decoration, editors, fontconfig, konsole, kvantum, package, panels, plasmastyle,
     preview, wallpaper,
 )  # fmt: skip
 from retheme.layers import Content, Layer, Wallpaper, sort
 from retheme.parts import BAR, PARTS
 from retheme.theme import Theme, themes
 
+KATE = "data/org.kde.syntax-highlighting/themes"
 #: how many themes are built at the same time
 JOBS = min(os.cpu_count() or 1, 6)
 
@@ -42,6 +43,7 @@ def files(t: Theme) -> dict[str, bytes]:
         out |= {f"{folder}/{name}": content for name, content in pictures.items()}
     out[f"data/konsole/{t.terminal}.colorscheme"] = konsole.scheme(t).encode()
     out[f"data/konsole/{t.terminal}.profile"] = konsole.profile(t).encode()
+    out[f"{KATE}/{t.asset}.theme"] = editors.kate(t).encode()
     return out | fonts(t)
 
 

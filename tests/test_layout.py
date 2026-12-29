@@ -300,3 +300,17 @@ def test_the_desktop_of_one_theme_and_the_panels_of_another(desktop):
     assert "Containments][3" not in have
     panel, = layout.panels(have)
     assert plugins(have, panel) == ["kicker"]
+
+
+def test_changed_pins_are_not_a_change_of_the_panels(desktop):
+    """Or saving would point to the pins of before."""
+    cli.main(["save", "work:launchers.taskbar"])
+    cli.main(["work"])
+    work = store.newest("work")
+    assert switch.changed(work) == {}
+    text = (desktop / APPLETS).read_text()
+    (desktop / APPLETS).write_text(text.replace("one.desktop", "two.desktop"))
+    assert set(switch.changed(work)) == {"launchers.taskbar"}
+    cli.main(["save", "new:launchers.taskbar,panels"])
+    pins = store.newest("new").parts["launchers.taskbar"]
+    assert not pins.pointer and "two.desktop" in str(pins.personal)

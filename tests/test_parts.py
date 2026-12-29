@@ -5,7 +5,7 @@ import pytest
 from retheme import cli, live, paths, shortcuts, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Layer, capture, plan, plan_files
-from retheme.parts import APPLETS, PARTS
+from retheme.parts import MAYBE, APPLETS, PARTS
 
 LAYOUT = """\
 [Containments][1]
@@ -61,7 +61,7 @@ def desktop(home, monkeypatch):
 
 def test_every_setting_is_in_one_part(desktop):
     s = capture("x", PARTS)
-    assert set(PARTS) - set(s.parts) == {"look.wallpaper", "extra", "launchers.menu"}
+    assert set(PARTS) - set(s.parts) == {"look.wallpaper", "extra", "launchers.menu", *MAYBE}
     assert s.parts["windows.focus"].settings["kwinrc"] == {"Windows": {"FocusPolicy": "ClickToFocus"}}
     assert s.parts["apps.common"].settings["kdeglobals"] == {"KDE": {"SingleClick": "false"}}
     assert s.parts["look.titlebars.style"].settings["kwinrc"].keys() == {"org.kde.kdecoration2"}

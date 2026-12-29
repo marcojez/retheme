@@ -150,6 +150,15 @@ class Terminal:
         return self.profile() == name
 
 
+def editors() -> bool:
+    """Whether Kate or KWrite is open."""
+    try:
+        names = _busctl("list", "--no-legend", "--acquired")
+    except BusError:
+        return False
+    return any(line.startswith(("org.kde.kate-", "org.kde.kwrite-")) for line in names.splitlines())
+
+
 def terminals() -> list[Terminal]:
     names = (x["name"] for x in json.loads(_busctl("--json=short", "list", "--acquired")))
     return [

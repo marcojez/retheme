@@ -29,6 +29,7 @@ SUFFIX = ".retheme"
 PLACES = re.compile(
     r"data/(icons|color-schemes|konsole|wallpapers|aurorae/themes|kwin/decorations|themes"
     r"|plasma/(look-and-feel|desktoptheme|plasmoids))/[^/]+"
+    r"|data/org\.kde\.syntax-highlighting/themes/[^/]+\.theme"
     r"|data/fonts/.+|config/Kvantum/[^/]+|home/\.(icons|themes)/[^/]+|home/\.fonts/.+"
 )
 #: and the only files a version of a retheme theme may bring for KDE's folders
@@ -36,6 +37,7 @@ OWN = re.compile(
     r"data/(color-schemes|konsole)/Retheme[^/]+|data/fonts/retheme/[^/]+"
     r"|data/(aurorae/themes|kwin/decorations|plasma/desktoptheme|wallpapers)/Retheme-.+"
     r"|data/plasma/look-and-feel/org\.retheme\..+|config/Kvantum/Retheme-.+"
+    r"|data/org\.kde\.syntax-highlighting/themes/Retheme-[^/]+\.theme"
     r"|config/fontconfig/conf\.d/99-retheme\.conf"
 )
 #: these come with Plasma, or everywhere

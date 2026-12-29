@@ -16,6 +16,7 @@ ASSETS = (
     ("config/Kvantum/", "look.controls"), ("data/aurorae/", "look.titlebars.style"),
     ("data/kwin/", "look.titlebars.style"), ("data/plasma/desktoptheme/", "look.panelstyle"),
     ("data/wallpapers/", "look.wallpaper"), ("data/konsole/", "look.apps.konsole"),
+    ("data/org.kde.syntax-highlighting/", "look.apps.kate"),
     ("data/fonts/", "look.fonts"), ("config/fontconfig/", "look.fonts"),
 )  # fmt: skip
 _VERSIONED = re.compile(rf"(Retheme\w*(?:-[a-z]\w*)?|org\.retheme\.\w+)"

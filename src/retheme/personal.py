@@ -73,6 +73,12 @@ def _keys(part: str, widget: str) -> dict[str, tuple[str, ...]]:
     return KINDS[part][widget.split()[0]][1]
 
 
+def owners(layout: Layout) -> dict[tuple[str, str], str]:
+    """The part each personal setting is in, by group and key."""
+    return {(f"{group}][{below}", key): part for group, (part, name) in _widgets(layout).items()
+            for below, keys in _keys(part, name).items() for key in keys}  # fmt: skip
+
+
 def split(layout: Layout) -> tuple[Layout, Values]:
     """The layout without what is personal, and that. A setting that is not made counts too:
     a taskbar without its key has Plasma's usual programs."""

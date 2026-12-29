@@ -66,6 +66,10 @@ APPLETS = "plasma-org.kde.plasma.desktop-appletsrc"
 _GTK = ("gtk-theme-name",)
 _DECORATION = "org.kde.kdecoration2"
 
+#: These programs may not be there: a theme has nothing for them then, and loading one does not
+#: make them files. (Kate finds its colours by itself when it is started for the first time.)
+MAYBE = ("look.apps.kate", "look.apps.vscode")
+
 #: names for several parts
 GROUPS = {
     "look": "everything you see: colours, shapes, letters and pictures",
@@ -134,6 +138,20 @@ _ALL = (
     )),
     Part("look.apps.konsole", "the terminal's profile, with its colours and font", (
         Rule("konsolerc", "Desktop Entry", ("DefaultProfile",)),
+    )),
+    Part("look.apps.kate", "colours and font of Kate and KWrite", tuple(
+        Rule(file, "KTextEditor Renderer", (
+            "Color Theme", "Auto Color Theme Selection", "Text Font", "Text Font Features"))
+        for file in ("katerc", "kwriterc")
+    )),
+    Part("look.apps.vscode", "colours and font of VS Code and VSCodium", tuple(
+        Rule(f"{name}/User/settings.json", "", (
+            "workbench.colorTheme", "workbench.preferred*ColorTheme",
+            "window.autoDetectColorScheme", "workbench.colorCustomizations",
+            "editor.tokenColorCustomizations", "editor.semanticTokenColorCustomizations",
+            "editor.fontFamily", "editor.fontSize", "terminal.integrated.fontFamily",
+            "terminal.integrated.fontSize"))
+        for name in ("Code", "VSCodium", "Code - OSS")
     )),
     Part("panels", "which panels, where, and with which widgets", (
         Rule(APPLETS), Rule("plasmashellrc"),
@@ -264,7 +282,9 @@ def phrase(names: Iterable[str]) -> str:
     names, out = set(names), []
     for top in dict.fromkeys(p.partition(".")[0] for p in PARTS):
         inside = [p for p in PARTS if within(p, top)]
-        have, lack = summary(names & set(inside)), summary(set(inside) - names)
+        have = summary(names & set(inside))
+        # that a program is not there goes without saying
+        lack = summary(set(inside) - names - (set(MAYBE) if set(MAYBE) - names else set()))
         if have and lack and len(lack) < len(have):
             *first, last = (n.removeprefix(f"{top}.") for n in lack)
             out.append(f"{top} without " + (f"{', '.join(first)} and {last}" if first else last))

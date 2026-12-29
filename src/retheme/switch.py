@@ -218,6 +218,8 @@ def load(
         warnings += _check_panels()
     if ask_kwin:
         warnings += _set_shortcuts([c for c in changes if within(c.part, "shortcuts")])
+    if any(c.part == KATE for c in changes) and live.editors():
+        warnings += _kate(s)
     left += [c for c in plan(s)[0] + plan_files(s) if c.part not in LAYOUT  # by now
              and not (ask_kwin and within(c.part, "shortcuts"))  # just above
              and not (follow and (c.group, c.key) == ACCENT)]  # fmt: skip
@@ -261,6 +263,24 @@ def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:
         else:
             marker.unlink(missing_ok=True)
     return follow
+
+
+KATE = "look.apps.kate"
+
+
+def _kate(s: Layer) -> list[str]:
+    """An open Kate takes the new colours at once, and then writes down all it has, the font of
+    before included. Wait for that, and write the theme's again."""
+    own, end = s.only([KATE]), time.monotonic() + 1.5
+    while time.monotonic() < end and not plan(own)[0]:
+        time.sleep(0.2)
+    time.sleep(0.3)
+    changes, edited = plan(own)
+    for name, content in edited.items():
+        content.write(paths.config() / name)
+    if any(c.key == "Text Font" for c in changes):
+        return ["Kate is open, and keeps its font until it is opened again"]
+    return []
 
 
 def _set_accent(on: bool) -> None:

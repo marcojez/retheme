@@ -6,7 +6,7 @@ import hashlib
 import json
 
 from retheme import LICENCE, paths
-from retheme.build import colorscheme, decoration
+from retheme.build import colorscheme, decoration, editors
 from retheme.theme import Theme
 
 SPLASH = "org.kde.breeze.desktop"
@@ -80,6 +80,8 @@ def settings(t: Theme) -> dict[str, dict[str, dict[str, str | None]]]:
             "General": {"theme": t.asset}, "Applications": {t.dolphin: "dolphin"},
         },
         "konsolerc": {"Desktop Entry": {"DefaultProfile": f"{t.terminal}.profile"}},
+        "katerc": editors.kate_settings(t), "kwriterc": editors.kate_settings(t),
+        **{file: {"": dict(editors.code(t))} for file in editors.CODE},
     }  # fmt: skip
     for name, groups in defaults(t).items():
         out[f"kdedefaults/{name}"] = groups
