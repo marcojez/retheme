@@ -1,1 +1,89 @@
-{}
+{
+ "grid": {
+  "37826b5b71fc84f00d4dd7bd652b74dbe2a5f6bde1335aaafb6042efb6cfbea2": "next"
+ },
+ "digital_rain": {
+  "b68ef6621f5041e5b88626707008889bb6eb643ca1a43acd69352838e42dcbc3": "next"
+ },
+ "lcars": {
+  "9312dfacabef8b6bc0be3a38c8b166e0d431cfc9247dc623847f57c08b1af63b": "next"
+ },
+ "macintosh": {
+  "5a3a117dcdd7eabba4c852f89f83c5d156cb7c58ce67b95a709c1311f9255efb": "next"
+ },
+ "c64": {
+  "971e0eb1e06f19a73a6b017c60e0791532781239f52ca2ec87871e71bbdab742": "next"
+ },
+ "dosshell": {
+  "df44d0752fd8d25c028c679934bb330cb530b76febcc7d71c156b313fb0df334": "next"
+ },
+ "norton": {
+  "2b97ca59b5316aa337c20de269d89fa92a3ce9c8f19b4015fa3faabd283817c3": "next"
+ },
+ "amiga": {
+  "7d15e92908b48028e6f16a1df8345014961fd337da0117631276ecfde5798090": "next"
+ },
+ "atari_st": {
+  "9b1ef7afac02df5eb3480c1c47508b4b4ee47997230bc638b3235371b8b7b186": "next"
+ },
+ "beos": {
+  "dc606325b12964d7515692a7d944e18576870237284d6aa18bc98ddae5bcde31": "next"
+ },
+ "amber": {
+  "7ae36406ed3b007c1d95585f07f41059b2e96a5220b76bd87148e8ce6c94386d": "next"
+ },
+ "ibm3270": {
+  "5baf4eccba35988e54910d22c9d7bdf48beb77d433fc3d4b57717ed0af52ebf2": "next"
+ },
+ "win31": {
+  "0effd994855f7e127a652b4e818ad752a0833cd4fcd9f7a2cd18fb0712d5603c": "next"
+ },
+ "win95": {
+  "09e93377eaddf0af7a88fe5d40b7b33fd3997e83dd8bac81056e2073f9ea84a6": "next"
+ },
+ "winxp": {
+  "1aefbfbc19bd699ec7096779d0bedde591584fd952d053c1f753d9b71cb0cbe4": "next"
+ },
+ "winvista": {
+  "05949824964c34783b1c448409f1461ccccee351eb16fd77ea743c3799f52ce7": "next"
+ },
+ "win7": {
+  "ef4496780e7dcff736396e22a40625c6fe1745207d8fb5bd869b38ec0840a68f": "next"
+ },
+ "turbo_pascal": {
+  "a124de7aabfde8b710dff01aaa770d379bed81a74617afbf961edc476c41219b": "next"
+ },
+ "symantec": {
+  "df1983ab31c7e2c0f7b5e0115a899a17618e836a515b8f1394d055191454ce35": "next"
+ },
+ "cde_solaris": {
+  "81639dea979f637446cd2ce0928afbeb43eab8879d6d32de911b82f6fe613d70": "next"
+ },
+ "cde_broica": {
+  "3074cd85f859a42135a59a615a2afa948d425185a679df9ab7742917849a3133": "next"
+ },
+ "cde_savannah": {
+  "e3703d4cd63557965cb93ac102542c3864db1ce31028027d448ba23466bf376b": "next"
+ },
+ "cde_desert": {
+  "0f251fb11d4f18ee23e5088c21ab1adda7b6075848693a38202406d0938544b0": "next"
+ },
+ "cde_orchid": {
+  "16e3b5b9f5db54a14efc53690f36b33bbcd5de8c20582dfa80a29694bfbfabb2": "next"
+ },
+ "cde_grass": {
+  "da95db1d5cdcd02b8c4c095e477871b61410c6630ce29845ba4bd7f02decc5be": "next"
+ },
+ "apple2": {
+  "0b5f4046f19ff32e895d02c1ae2ae108be4dc55dd9638e34fbf52feaca5b731a": "next"
+ },
+ "apple2_amber": {
+  "a4278eb964f427e019faeb96b8d38e49defcd3326e69227fc02b9949408f52a3": "next"
+ },
+ "zx81": {
+  "a37e84abfd946ab9f32aef189b4beb49c315b2e64ba3b1c6835cb14b1eb04251": "next"
+ },
+ "zx_spectrum": {
+  "73a82c35088b1d990a583a11d45a2a0daf020130147b0d09a0cc702f567bb164": "next"
+ }
+}

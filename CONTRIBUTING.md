@@ -18,6 +18,8 @@ changes, start with [how it works](docs/design.md); there are also notes on
 - **If it changes how something looks, it was looked at**, in a session of its own and never on a
   real desktop: `tools/nested.sh`, or `tools/previews.sh NAME`, which also makes the preview
   picture. GitHub cannot do this.
+- If it changes a built-in theme's files or settings, run `tools/record_versions.py` last. It notes
+  the hash of each theme's new version; a test compares them.
 - If users will notice it, it has a line in [CHANGELOG.md](CHANGELOG.md), under `## Next` at the top.
 
 ## Versions
@@ -43,8 +45,8 @@ Until 1.0 they may happen in a 0.**x**.0, and the changelog says so first.
 
 When there is something worth telling users; there is no schedule.
 
-1. On a branch: set the number in `src/retheme/__init__.py`, and turn `## Next` in the changelog into
-   it. Merge that.
+1. On a branch: set the number in `src/retheme/__init__.py`, turn `## Next` in the changelog into it,
+   and run `tools/record_versions.py --release`. Merge that.
 2. On an up-to-date `main`:
 
    ```sh

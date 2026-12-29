@@ -9,7 +9,12 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 [ $# -gt 0 ] || set -- $(PYTHONPATH="$repo/src" python3 -c 'from retheme.theme import themes; print(*themes())')
 
 cat > "$tmp/scene.sh" <<'S'
-retheme load "$ARGS"
+# only KDE's own programs on the taskbar; retheme takes them along
+pins="'applications:systemsettings.desktop', 'applications:org.kde.dolphin.desktop', 'applications:org.kde.konsole.desktop', 'applications:org.kde.kate.desktop'"
+busctl --user call org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell evaluateScript s \
+  "for (const p of panels()) for (const w of p.widgets('org.kde.plasma.icontasks')) { w.currentConfigGroup = ['General']; w.writeConfig('launchers', [$pins]); }" >/dev/null
+settle 1
+retheme "$ARGS"
 mkdir -p ~/Documents ~/Pictures ~/Music ~/Projects
 cat > ~/.ls.sh <<'L'
 printf '\e[1;32mretheme\e[0m:\e[1;34m~/Projects\e[0m$ ls --color\n'
@@ -19,7 +24,7 @@ for i in 0 1 2 3 4 5 6 7; do printf '\e[10%sm    \e[0m' $i; done; echo
 sleep 60
 L
 cat > ~/.place.js <<'J'
-const spots = {konsole: [60, 60, 720, 380], dolphin: [560, 230, 740, 480]};
+const spots = {konsole: [84, 60, 720, 380], dolphin: [560, 230, 740, 480]};
 for (const w of workspace.windowList())
   for (const [name, [x, y, width, height]] of Object.entries(spots))
     if (w.resourceClass.toString().includes(name)) {
