@@ -6,7 +6,7 @@
 #
 # The user's home is mounted read-only for it. NESTED_LINK=1 links the user's themes, icons and
 # fonts into the private home; NESTED_SHORTCUTS=1 has KWin handle global shortcuts.
-# NESTED_SIZE=1920x1200 changes the size of the screen.
+# NESTED_SIZE=1920x1200 changes the size of the screen, NESTED_SCREENS=2 their number.
 # In the script: $HOME is WORKDIR/home; `shot NAME` saves WORKDIR/NAME.png; `retheme` runs
 # this checkout; `ready SERVICE` waits for a D-Bus name; `settle` waits for things to redraw.
 set -eu
@@ -48,12 +48,20 @@ cd "$home"
 # has hung its driver (nouveau) until the next restart
 gpu=(--tmpfs /dev/dri)
 for d in /sys/class/drm/card[0-9] /sys/class/drm/renderD*; do
-  [ "$(cat "$d/device/boot_vga" 2>/dev/null)" != 1 ] || gpu+=(--dev-bind "/dev/dri/${d##*/}" "/dev/dri/${d##*/}")
+  if [ "$(cat "$d/device/boot_vga" 2>/dev/null)" = 1 ]; then
+    gpu+=(--dev-bind "/dev/dri/${d##*/}" "/dev/dri/${d##*/}")
+  else
+    gpu+=(--tmpfs "$(realpath "$d/device")")
+  fi
 done
+# sound and the system's services can wake it up as well; without them, obex restarts forever
+gpu+=(--tmpfs /dev/snd --tmpfs /run/dbus)
+obex=/usr/share/dbus-1/services/org.bluez.obex.service
+[ ! -e "$obex" ] || gpu+=(--ro-bind /dev/null "$obex")
 exec bwrap --dev-bind / / "${gpu[@]}" --ro-bind "$HOME" "$HOME" --bind "$work" "$work" --die-with-parent \
   timeout "${NESTED_TIMEOUT:-55}" env -i HOME="$home" USER="$USER" PATH=/usr/bin:/bin LANG="${NESTED_LANG:-en_US.UTF-8}" \
   XDG_RUNTIME_DIR="$run" XDG_CURRENT_DESKTOP=KDE KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 \
   XDG_CONFIG_DIRS="$home/.config/kdedefaults:/etc/xdg" XDG_DATA_DIRS=/usr/share XDG_SESSION_TYPE=wayland \
   QT_QPA_PLATFORM=wayland KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1 ARGS="$*" \
-  dbus-run-session -- kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --no-lockscreen \
+  dbus-run-session -- kwin_wayland --virtual --width "${size%x*}" --height "${size#*x}" --output-count "${NESTED_SCREENS:-1}" --no-lockscreen \
   $keys --exit-with-session "$work/session.sh" >"$work/kwin.log" 2>&1

@@ -25,6 +25,8 @@ git fetch -q origin main
 [ "$commit" = "$(git rev-parse origin/main)" ] || problems+=("this is not GitHub's main")
 [ -s dist/notes.md ] || problems+=("CHANGELOG.md has nothing under \"## $version\"")
 ! grep -q '^## Next' CHANGELOG.md || problems+=("CHANGELOG.md still has a \"## Next\"")
+! grep -q '"next"' src/retheme/data/versions.json \
+  || problems+=("the themes' versions are still recorded as \"next\": tools/record_versions.py --release")
 [ -z "$(git ls-remote origin "refs/tags/$tag")" ] || problems+=("$tag is already on GitHub")
 tests=$(gh run list -R "$repo" --workflow tests.yml --branch main --commit "$commit" --limit 1 \
   --json conclusion --jq '.[0].conclusion // ""' || true)

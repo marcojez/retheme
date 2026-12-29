@@ -2,9 +2,10 @@
 
 import pytest
 
-from retheme import assets, cli, live, paths, shortcuts, switch
+from retheme import cli, live, paths, shortcuts, store, switch
 from retheme.kconfig import KFile
-from retheme.snapshot import Snapshot, capture, plan, plan_files
+from retheme.layers import Layer, capture, plan, plan_files
+from retheme.parts import MAYBE, APPLETS, PARTS
 
 LAYOUT = """\
 [Containments][1]
@@ -38,6 +39,10 @@ _launch=Ctrl+Alt+T
 """
 
 
+def loaded(part):
+    return switch.loaded().get(part, "").partition("@")[0]
+
+
 @pytest.fixture
 def desktop(home, monkeypatch):
     config = home / ".config"
@@ -50,38 +55,43 @@ def desktop(home, monkeypatch):
         "[Windows]\nFocusPolicy=ClickToFocus\n\n[org.kde.kdecoration2]\ntheme=Breeze\n"
     )
     (config / "kdeglobals").write_text("[KDE]\nSingleClick=false\nwidgetStyle=Breeze\n")
-    monkeypatch.setattr(assets, "missing", lambda s, fonts=True: [])
+    monkeypatch.setattr(store, "missing", lambda layer, have=None: [])
     return config
 
 
 def test_every_setting_is_in_one_part(desktop):
-    s = capture("x", cli.PARTS)
-    assert s.has() == ("look", "panels", "shortcuts", "windows", "apps")
-    assert s.parts["windows"]["kwinrc"] == {"Windows": {"FocusPolicy": "ClickToFocus"}}
-    assert s.parts["apps"]["kdeglobals"] == {"KDE": {"SingleClick": "false"}}
-    assert "Windows" not in s.parts["look"]["kwinrc"]
+    s = capture("x", PARTS)
+    assert set(PARTS) - set(s.parts) == {"look.wallpaper", "extra", "launchers.menu", *MAYBE}
+    assert s.parts["windows.focus"].settings["kwinrc"] == {"Windows": {"FocusPolicy": "ClickToFocus"}}
+    assert s.parts["apps.common"].settings["kdeglobals"] == {"KDE": {"SingleClick": "false"}}
+    assert s.parts["look.titlebars.style"].settings["kwinrc"].keys() == {"org.kde.kdecoration2"}
     seen = set()
-    for settings in s.parts.values():
-        for file, groups in settings.items():
+    for content in s.parts.values():
+        for file, groups in content.settings.items():
             for group, keys in groups.items():
                 for key in keys:
                     assert (file, group, key) not in seen
                     seen.add((file, group, key))
+    files = {file for file, _, _ in seen}
+    assert files == {"kwinrc", "kdeglobals", "kglobalshortcutsrc", "plasmashellrc", APPLETS}
+    for file in files:
+        there = KFile.read(desktop / file)
+        assert {(file, g, k) for g in there.groups() for k in there.items(g)} <= seen
 
 
-def test_load_restores_look_and_panels_only(desktop):
-    cli.main(["save", "mine"])
+def test_parts_choose_what_is_loaded(desktop):
+    cli.main(["save", "mine:all"])
     layout = desktop / "plasma-org.kde.plasma.desktop-appletsrc"
     layout.write_text(LAYOUT + "\n[Containments][9]\nplugin=org.kde.panel\n")
     (desktop / "kwinrc").write_text("[Windows]\nFocusPolicy=FocusFollowsMouse\n")
     (desktop / "kate/lspclient/settings.json").write_text('{"a": 1}')
-    cli.main(["load", "mine"])
+    cli.main(["load", "mine:look,panels"])
     assert KFile.read(layout).groups() == KFile(LAYOUT).groups()
     kwin = KFile.read(desktop / "kwinrc")
     assert kwin.get("Windows", "FocusPolicy") == "FocusFollowsMouse"
     assert kwin.get("org.kde.kdecoration2", "theme") == "Breeze"
     assert (desktop / "kate/lspclient/settings.json").read_text() == '{"a": 1}'
-    cli.main(["load", "mine", "--all"])
+    cli.main(["load", "mine"])
     assert KFile.read(desktop / "kwinrc").get("Windows", "FocusPolicy") == "ClickToFocus"
     assert (desktop / "kate/lspclient/settings.json").read_text() == "{}"
 
@@ -91,30 +101,37 @@ def test_panels_of_another(desktop):
     (desktop / "plasmashellrc").write_text("[PlasmaViews][Panel 2]\nfloating=0\n")
     (desktop / "kdeglobals").write_text("[KDE]\nwidgetStyle=Fusion\n")
     cli.main(["save", "b"])
-    cli.main(["load", "b", "--panels", "a"])
+    cli.main(["b", "a:panels"])
     assert "floating=1" in (desktop / "plasmashellrc").read_text()
     assert "Fusion" in (desktop / "kdeglobals").read_text()
     assert switch.current() == "b"
-    cli.main(["load", "b", "--only", "panels"])
+    assert loaded("panels") == "a"
+    cli.main(["b:panels"])
+    assert loaded("panels") == "b"
     cli.main(["undo"])
+    assert loaded("panels") == "a"
     assert "floating=1" in (desktop / "plasmashellrc").read_text()
     assert switch.current() == "b"
 
 
 def test_wrong_parts(desktop):
     cli.main(["save", "a"])
-    with pytest.raises(SystemExit, match="no part called"):
-        cli.main(["load", "a", "--only", "panel"])
-    with pytest.raises(SystemExit, match="has no extra"):
-        cli.main(["load", "a", "--only", "extra"])
+    with pytest.raises(SystemExit, match="no part called “panel”"):
+        cli.main(["a:panel"])
+    with pytest.raises(SystemExit, match="a has no extra"):
+        cli.main(["a:extra"])
+    with pytest.raises(SystemExit, match="could be look.apps.konsole or apps.konsole"):
+        cli.main(["a:konsole"])
+    with pytest.raises(SystemExit, match="written differently now: retheme a:panels"):
+        cli.main(["load", "a", "--only", "panels"])
 
 
 def test_files_that_were_added_go_again_on_undo(desktop):
-    cli.main(["save", "a"])
+    cli.main(["save", "a:all"])
     file = desktop / "kate/lspclient/settings.json"
     file.unlink()
     (desktop / "kate/other").write_text("keep")
-    cli.main(["load", "a", "--all"])
+    cli.main(["load", "a"])
     assert file.read_text() == "{}"
     assert (desktop / "kate/other").read_text() == "keep"
     cli.main(["undo"])
@@ -126,12 +143,10 @@ def test_extra_paths(desktop, home):
     (home / ".vimrc").write_text("one")
     (desktop / "retheme").mkdir()
     (desktop / "retheme/extra-paths").write_text("# mine\n~/.vimrc\n~/.config/nothing-there\n")
-    cli.main(["save", "a"])
-    assert Snapshot.load(paths.snapshots() / "a/snapshot.json").files["extra"].keys() == {
-        "home/.vimrc"
-    }
+    cli.main(["save", "a:all"])
+    assert store.newest("a").parts["extra"].files.keys() == {"home/.vimrc"}
     (home / ".vimrc").write_text("two")
-    cli.main(["load", "a", "--only", "extra"])
+    cli.main(["load", "a:extra"])
     assert (home / ".vimrc").read_text() == "one"
 
 
@@ -145,7 +160,7 @@ def test_extra_paths_stay_in_the_home(desktop):
     (desktop / "retheme").mkdir()
     (desktop / "retheme/extra-paths").write_text("/etc/passwd\n")
     with pytest.raises(SystemExit, match="not inside the home"):
-        cli.main(["save", "a"])
+        cli.main(["save", "a:all"])
 
 
 # ------------------------------------------------------------------ shortcuts
@@ -175,7 +190,7 @@ def test_shortcut_codes():
 
 
 def test_a_translated_description_is_no_change(desktop):
-    s = capture("x", ["shortcuts"])
+    s = capture("x", ["shortcuts.windows", "shortcuts.programs"])
     text = KEYS.replace("Toggle Overview", "Panoramica").replace("=KWin", "=Finestre")
     (desktop / "kglobalshortcutsrc").write_text(text)
     assert plan(s)[0] == []
@@ -183,7 +198,7 @@ def test_a_translated_description_is_no_change(desktop):
 
 def test_shortcuts_go_through_kwin(desktop, monkeypatch):
     """KWin is told, in an order that lets two actions swap keys, and writes the file."""
-    cli.main(["save", "a"])
+    cli.main(["save", "a:all"])
     file = desktop / "kglobalshortcutsrc"
     file.write_text(
         KEYS.replace("Overview=Meta+W", "Overview=Meta+Q").replace("\\tMeta+Q", "\\tMeta+W")
@@ -199,13 +214,13 @@ def test_shortcuts_go_through_kwin(desktop, monkeypatch):
     monkeypatch.setattr(live, "shortcut_actions", lambda: {("kwin", "Overview"),
                                                            ("kwin", "Window Close")})  # fmt: skip
     monkeypatch.setattr(live, "set_shortcut", kwin)
-    cli.main(["load", "a", "--only", "shortcuts"])
+    cli.main(["load", "a:shortcuts"])
     assert [codes for _, codes in calls[:2]] == [[], []]
     assert ("Overview", [(0x10000057, 0, 0, 0)]) in calls[2:]
 
 
 def test_refused_keys_are_a_warning(desktop, monkeypatch, capsys):
-    cli.main(["save", "a"])
+    cli.main(["save", "a:all"])
     (desktop / "kglobalshortcutsrc").write_text(KEYS.replace("Overview=Meta+W", "Overview=Meta+Q"))
     monkeypatch.setattr(live, "running", lambda name: name == live.KEYS[0])
     monkeypatch.setattr(live, "shortcut_actions", lambda: {("kwin", "Overview")})
@@ -213,7 +228,7 @@ def test_refused_keys_are_a_warning(desktop, monkeypatch, capsys):
     monkeypatch.setattr(switch.time, "sleep", lambda s: None)
     now = iter(range(100))
     monkeypatch.setattr(switch.time, "monotonic", lambda: next(now))
-    cli.main(["load", "a", "--only", "shortcuts"])
+    cli.main(["load", "a:shortcuts"])
     assert "did not accept the keys for: Overview" in capsys.readouterr().err
 
 
@@ -276,12 +291,3 @@ def test_plasma_comes_back_even_if_writing_fails(desktop, systemctl, monkeypatch
     with pytest.raises((OSError, SystemExit), match="disk full"):
         cli.main(["load", "a"])
     assert started == [True]
-
-
-def test_snapshots_from_before_parts_still_load(desktop):
-    s = capture("x")
-    text = s.dump().replace(' "files": {},\n', "")
-    assert "files" not in text
-    old = Snapshot.parse(text)
-    assert old.has() == ("look",)
-    assert plan(old)[0] == [] and plan_files(old) == []

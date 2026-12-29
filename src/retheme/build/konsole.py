@@ -24,7 +24,7 @@ def scheme(t: Theme) -> str:
 def profile(t: Theme) -> str:
     crisp = t.recipe.mono.pixels is not None
     return (
-        f"[Appearance]\nAntiAliasFonts={str(not crisp).lower()}\nColorScheme={t.asset}\n"
+        f"[Appearance]\nAntiAliasFonts={str(not crisp).lower()}\nColorScheme={t.terminal}\n"
         f"Font={t.recipe.mono.kde()}\n\n"
         f"[General]\nName={t.name}\nParent=FALLBACK/\n"
     )

@@ -10,7 +10,7 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from retheme.snapshot import Wallpaper
+from retheme.layers import Wallpaper
 
 PLASMA = ("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell")
 UNIT = "plasma-plasmashell.service"
@@ -150,6 +150,15 @@ class Terminal:
         return self.profile() == name
 
 
+def editors() -> bool:
+    """Whether Kate or KWrite is open."""
+    try:
+        names = _busctl("list", "--no-legend", "--acquired")
+    except BusError:
+        return False
+    return any(line.startswith(("org.kde.kate-", "org.kde.kwrite-")) for line in names.splitlines())
+
+
 def terminals() -> list[Terminal]:
     names = (x["name"] for x in json.loads(_busctl("--json=short", "list", "--acquired")))
     return [
@@ -259,6 +268,13 @@ def panels() -> int:
 
 def reconfigure_kwin() -> None:
     _busctl("call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure")
+
+
+def link_favourite(agent: str, resource: str, activity: str, wanted: bool) -> None:
+    """Add a program to the application menu's favourites, or take it out."""
+    _busctl("call", "org.kde.ActivityManager", "/ActivityManager/Resources/Linking",
+            "org.kde.ActivityManager.ResourcesLinking", "LinkResourceToActivity" if wanted
+            else "UnlinkResourceFromActivity", "sss", agent, resource, activity)  # fmt: skip
 
 
 # ------------------------------------------------------------------ shortcuts

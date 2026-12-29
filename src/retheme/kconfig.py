@@ -90,6 +90,10 @@ class KFile:
             last.append("")
         self._groups.append((group, [f"{key}={value}"]))
 
+    @staticmethod
+    def same(one: str | None, other: str | None) -> bool:
+        return one == other
+
     def drop_empty(self, group: str) -> None:
         """Remove the group's header if nothing is left in it."""
         self._groups = [

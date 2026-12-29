@@ -3,7 +3,51 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-After an update, run `retheme install` to rebuild the themes.
+After an update, run `retheme install` to rebuild the themes, then load yours again.
+
+## Next
+
+There are no more snapshots, only themes: the ones that come with retheme, those you save and those you
+import. They have parts and versions, and go on top of each other.
+
+**What works differently**
+
+- **The themes bring panels of their own**, with a start button, a dock or a menu bar to match. Pinned
+  programs move along. To keep your panels, add a rule to the configuration (the README has it).
+- `retheme NAME` loads everything a theme has. What you saved with 0.1 still brings back the same parts
+  as before; a rule in the configuration sees to that. New to them are the looks of Kate, VS Code and
+  Alt+Tab, which themes change now.
+- `retheme save NAME` keeps the look, the panels, the menus' place and the desktop. For everything:
+  `retheme save NAME:all`.
+- Saving over a theme needs no `--force` any more, as the older version stays.
+- Pinned programs and personal settings of widgets no longer come back with panels you saved.
+
+| Before | Now |
+|---|---|
+| `retheme load mine --only look` | `retheme mine:look` |
+| `retheme load mine --all` | `retheme mine:all` |
+| `retheme load win95 --panels mine` | `retheme win95 mine:panels` |
+| `retheme export mine --only look` | `retheme export mine:look` |
+| `retheme delete`, `retheme uninstall` | `retheme remove`, `retheme remove --builtin` |
+
+**New**
+
+- Themes on top of each other: `retheme macintosh win95:icons mine:panels`.
+- Versions: `retheme versions mine`, `retheme mine@-1`, and `retheme clean` to delete old ones.
+- `retheme status`, `show`, `deps`, `diff` and `check` say what is in a theme, where each part of the
+  desktop came from, and what is wrong.
+- A configuration, `~/.config/retheme/config.toml`, with every setting explained in it: which parts to
+  load and to save, and themes that always go on top. `retheme help` explains the rest, with the tree of
+  all parts.
+- Menus at the top of the screen, as a part (`menubar`), for `macintosh`, `amiga`, `atari_st` and the DOS
+  themes.
+- Kate, KWrite, VS Code and VSCodium get the themes' colours and fonts. The lock screen gets their
+  wallpaper, and Alt+Tab a fitting style.
+- Exported files contain the themes they build on, and older versions come along if needed. Files from
+  0.1 can still be imported.
+- An updated theme shows at once when you load it; loading another one in between is no longer needed.
+
+What 0.1 kept is taken over the first time you run this version, undo steps included.
 
 ## 0.1.0
 

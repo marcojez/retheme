@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 # the code and themes are MIT; the rest is the fonts' (src/retheme/data/fonts/README.md)
 license = "MIT AND OFL-1.1 AND BSD-3-Clause AND CC-BY-SA-4.0 AND Unlicense AND LicenseRef-Kreative-Free-Use"
 license-files = ["LICENSE", "src/retheme/data/fonts/LICENSE-*.txt", "src/retheme/data/fonts/README.md"]
-dependencies = ["pillow"]
+dependencies = ["pillow", "rich"]
 
 [project.optional-dependencies]
 # rebuilding the bundled fonts, and the checks

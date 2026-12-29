@@ -85,6 +85,16 @@ class Canvas:
                     self.rect(x + start, y + j, i - start, 1, fill)
                     start = None
 
+    def text(self, x: float, y: float, text: str, size: float, family: str, fill: str, *,
+             bold: bool = False, italic: bool = False, middle: bool = False) -> None:  # fmt: skip
+        """Text on the line at ``y``, from ``x`` or around it, for letters without pixels."""
+        style = ' font-weight="bold"' * bold + ' font-style="italic"' * italic
+        style += ' text-anchor="middle"' * middle
+        self.shapes.append(
+            f'<text x="{_n(self.ox + x)}" y="{_n(self.oy + y)}" font-family="{family}" '
+            f'font-size="{_n(size)}"{style} fill="{fill}">{text}</text>'
+        )
+
     def linear(
         self, x1: float, y1: float, x2: float, y2: float, stops: list[tuple[float, str, float]]
     ) -> str:
@@ -311,11 +321,19 @@ class Sheet:
                 lambda c, d=draw, k=side, dx=dx, dy=dy: d(c.moved(dx, dy), whole, k),
             )  # fmt: skip
 
+    def single(self, w: float, h: float, draw: Callable[[Canvas], None]) -> str:
+        """The file as one picture of this size; four times as large, as some programs scale the
+        pixels they made of it."""
+        c = Canvas(self, 0, 0)
+        draw(c)
+        return self._file(_n(w), _n(h), "".join(c.shapes), 4)
+
     def text(self) -> str:
-        w, h = _n(self._width + 4), _n(self._row + 4)
+        return self._file(_n(self._width + 4), _n(self._row + 4), "\n".join(self._elements))
+
+    def _file(self, w: str, h: str, body: str, scale: int = 1) -> str:
+        width, height = (_n(float(x) * scale) for x in (w, h))
         return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" '
-            f'viewBox="0 0 {w} {h}"><defs>{"".join(self._defs)}</defs>\n'
-            + "\n".join(self._elements)
-            + "\n</svg>\n"
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+            f'viewBox="0 0 {w} {h}"><defs>{"".join(self._defs)}</defs>\n{body}\n</svg>\n'
         )

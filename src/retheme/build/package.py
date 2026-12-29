@@ -5,11 +5,17 @@ from __future__ import annotations
 import hashlib
 import json
 
-from retheme import LICENCE
-from retheme.build import colorscheme, decoration
-from retheme.theme import Theme, themes
+from retheme import LICENCE, paths
+from retheme.build import colorscheme, decoration, editors
+from retheme.theme import Theme
 
 SPLASH = "org.kde.breeze.desktop"
+#: how Alt+Tab shows the windows, by relief or by name: a row of icons, a list, ...
+SWITCHERS = {
+    "win95": "big_icons", "win31": "big_icons", "luna": "big_icons", "winvista": "flipswitch",
+    "win7": "thumbnail_grid", "beos": "big_icons", "motif": "big_icons", "lcars": "sidebar",
+    "grid": "coverswitch",
+}  # fmt: skip
 
 
 def defaults(t: Theme) -> dict[str, dict[str, dict[str, str]]]:
@@ -60,17 +66,22 @@ def settings(t: Theme) -> dict[str, dict[str, dict[str, str | None]]]:
                 "ButtonsOnLeft": t.recipe.buttons[0], "ButtonsOnRight": t.recipe.buttons[1],
                 "NoPlugin": "false",
                 "BorderSize": "Normal", "BorderSizeAuto": "false",
-            }
+            },
+            "TabBox": {"LayoutName": SWITCHERS.get(t.id) or SWITCHERS.get(t.recipe.relief, "compact")},
+        },
+        "kscreenlockerrc": {
+            "Greeter": {"WallpaperPlugin": "org.kde.image"},
+            "Greeter][Wallpaper][org.kde.image][General": {
+                "Image": f"file://{paths.data() / 'wallpapers' / t.asset}/"},
         },
         "plasmarc": {"Theme": {"name": t.asset}},
         "ksplashrc": {"KSplash": {"Engine": "KSplashQML", "Theme": SPLASH}},
         "Kvantum/kvantum.kvconfig": {
-            "General": {"theme": t.asset},
-            # the keys are the themes' names: remove the previous one's
-            "Applications": {other.dolphin: "dolphin" if other.id == t.id else None
-                             for other in themes().values()},
+            "General": {"theme": t.asset}, "Applications": {t.dolphin: "dolphin"},
         },
-        "konsolerc": {"Desktop Entry": {"DefaultProfile": f"{t.asset}.profile"}},
+        "konsolerc": {"Desktop Entry": {"DefaultProfile": f"{t.terminal}.profile"}},
+        "katerc": editors.kate_settings(t), "kwriterc": editors.kate_settings(t),
+        **{file: {"": dict(editors.code(t))} for file in editors.CODE},
     }  # fmt: skip
     for name, groups in defaults(t).items():
         out[f"kdedefaults/{name}"] = groups
@@ -84,7 +95,8 @@ def smaller(t: Theme) -> str:
 
 
 def build(t: Theme) -> dict[str, str]:
-    """The Global Theme's files (no panel layout: retheme never touches the panels)."""
+    """The Global Theme's files (no panel layout: Plasma would put it in place of
+    everything on the panels, see ``build.panels``)."""
     about = {
         "Authors": [{"Name": "retheme"}], "Category": "",
         "Description": t.source_title, "Id": t.package, "License": LICENCE,

@@ -1,25 +1,36 @@
 # How it works
 
-## Snapshots
+## Themes, parts and versions
 
-Themes and saved looks are the same thing: a `snapshot.json` with the settings by file,
-group and key, the Global Theme's name and the wallpapers. Two differences:
+What a theme is, and the rules, are in [layers.md](layers.md). In the code:
 
-- A saved look is **complete**: it stands for every setting `parts.py` counts as part of the
-  look, so loading it also removes keys that were not set when it was saved. That is what
-  keeps one theme's leftovers out of the next.
-- A theme only sets what it names. All themes name the same keys (there is a test for it).
+| Module | What it does |
+|---|---|
+| `parts.py` | the table of which KDE setting belongs to which part, with descriptions |
+| `layers.py` | a theme (`Layer`) as a table of parts; reads the desktop into one (`capture`), and finds what loading would change (`plan`) |
+| `store.py` | keeps the versions, puts their files where KDE looks, follows pointers, finds what is missing |
+| `choose.py`, `config.py` | which parts of which themes, from the command line and the configuration |
+| `switch.py`, `live.py` | writes it, and tells the running desktop |
+| `layout.py`, `personal.py`, `favourites.py` | inside the panel layout: panels, menus, pinned programs, the menu's favourites |
+| `kconfig.py`, `jsonc.py` | edit KDE's and VS Code's settings files |
+| `assets.py`, `archive.py` | what a theme needs; packing and unpacking it |
+| `compare.py`, `show.py`, `cli.py` | differences, problems, and what is printed |
+| `install.py`, `build/`, `theme.py` | retheme's own themes |
+| `migrate.py` | takes over what 0.1 kept |
 
-`parts.py` is the table of which KDE setting belongs to which part. Settings it does not list
-are never read, written or removed. Files that are not KDE settings (Kate's tools, extra
-paths) are copied into the snapshot's `files` folder and compared by checksum. Loading never
-deletes a file a snapshot does not mention; only an undo state knows which files were not
-there before, and removes those.
+Settings that `parts.py` does not list are never read, written or removed. The first part whose rule
+matches a key owns it. Files that are not KDE settings (Kate's tools, extra paths) are copied into the
+theme's `files` folder and compared by checksum. Loading never deletes a file a theme does not mention;
+only an undo step knows which files were not there before, and removes those.
+
+A file of a version is stored with `@VERSION@` in its name and text, and gets the hash when it is put in
+place. `placed.json` lists what is in place, and for which versions; `store.py` refuses to replace a
+file that is not in it.
 
 ## Loading
 
-1. `assets.missing`: are all the themes, icons and fonts there? If not, stop.
-2. Keep the present look for `undo`.
+1. `store.missing`: are all the themes, icons and fonts there? If not, stop.
+2. Keep the parts it is about to change for `undo`.
 3. Switch off *accent colour from wallpaper*. While it is on, Plasma answers a new wallpaper
    by rewriting the colours that were just set. If the look wants it, it goes on last.
 4. Edit the files, line by line: comments, order and unknown keys stay as they are
@@ -30,7 +41,9 @@ there before, and removes those.
 **Panels**: Plasma writes its layout file when it stops and reads it only when it starts, so
 it is stopped before the undo state is taken and started once everything is written, even if
 writing fails. The layout file also names a wallpaper; the one that belongs to the look (or
-the present one, if only panels were asked for) is set again afterwards.
+the present one, if only panels were asked for) is set again afterwards. Four parts share that file and
+are put together first (`layers._planned`): panels, menus, desktop, and the user's own settings of
+widgets. Plasma adds to it by itself, which does not count as a change (`switch._by_itself`).
 
 **Shortcuts**: KWin holds them in memory and would overwrite an edited file. It is asked to
 change them instead, all freed first so that two actions can swap keys, and writes the file
@@ -42,16 +55,16 @@ nothing of fonts, Kvantum or Konsole.
 
 ## Archives
 
-`archive.py` writes a gzipped tar: `retheme.json` (name, retheme themes to install, assets),
-`snapshot/` and `assets/`. `assets.py` lists what a snapshot needs, for the check before loading
-and for packing.
+`archive.py` writes a gzipped tar: `retheme.json` (what is in it, and which theme it is about), a folder
+for each version with its `theme.json` and files, and `assets/`. `assets.py` lists what a theme needs,
+for the check before loading and for packing.
 
 - Links inside icon themes stay links; themes that a packed one links to come along (Papirus-Dark
   is mostly links into Papirus). Other links are replaced by what they point to.
 - The home folder is written as `@HOME@` in settings and put back on arrival. Files of `apps`
   and `extra` are copied unchanged, so paths inside them are not adapted.
-- An archive may only add to the folders in `PLACES`, and everything is unpacked aside first, so
-  a damaged one leaves nothing behind.
+- An archive may only add to the folders in `PLACES`, and everything is unpacked aside and compared
+  with its hashes first, so a damaged one leaves nothing behind.
 
 ## Themes
 
@@ -66,7 +79,9 @@ use a KWin decoration in QML instead (`build/decoration.py`, `data/decoration`),
 same pictures and adds the lines or dots and a box for the title. Their Aurorae themes are still installed,
 as "(old)": looks saved earlier refer to them.
 
-`install.py` records every file it writes and refuses to replace one it did not write.
+`build/panels.py` has the panels, `build/start.py` the pictures on start buttons, `build/editors.py` the
+colours for Kate and VS Code, and `build/package.py` every setting, by file and key. All themes set the
+same keys; there is a test for it.
 
 ## Seen while testing (Plasma 6.7)
 
@@ -108,3 +123,9 @@ as "(old)": looks saved earlier refer to them.
   them sharp.
 - KDE draws the window buttons of GTK programs from the decoration in use. For QML ones, its own
   Plastik included, the pictures come out empty.
+- Kate writes all its settings again whenever the desktop's colours change, once or twice within a
+  second, with the font it had. `switch._kate` waits for that and puts the theme's back.
+- Plasma's menu button only takes a picture that is not square as a plain path, not as `file://`. It
+  keeps 4 px free around it.
+- The menu's favourites are in the activity manager's database and in `kactivitymanagerd-statsrc`, for
+  all menus together: a new layout does not lose them.

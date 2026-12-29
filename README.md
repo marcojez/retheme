@@ -33,12 +33,14 @@
 
 ## What it does
 
-- 🎨 **Changes the whole look at once:** colours, widgets, title bars, icons, pointer, fonts,
-  wallpaper and terminal.
-- ↩️ **Takes it back:** `retheme undo` returns to the look you had, up to ten steps.
-- 💾 **Remembers your own desktop:** save it under a name, panels and shortcuts included.
-- 📦 **Packs it to go:** export a saved desktop to one file and load it on another computer.
-- 🧘 **Leaves the rest alone:** a theme never touches your panels, shortcuts or window rules.
+- 🎨 **Changes the whole desktop at once:** colours, widgets, title bars, icons, fonts, wallpaper and
+  terminal, and panels to match: a taskbar with a Start button for `win95`, the menus along the top for
+  `macintosh`. Kate and VS Code follow, too.
+- ↩️ **Takes it back:** `retheme undo` returns to what you had, up to ten steps.
+- 💾 **Saves your own:** your desktop becomes a theme like the others, and keeps its older versions.
+- 🧩 **Mixes:** put themes on top of each other, or take just the icons from one.
+- 📦 **Packs it to go:** export a theme to one file, with all it needs, for another computer.
+- 📌 **Leaves what's yours alone:** the programs you pinned, your shortcuts and your window rules stay.
 
 <p align="center">
   <img alt="Typing retheme macintosh, amiga, c64, win95, lcars and grid, then undo; the desktop follows each time" src="docs/images/switching.gif">
@@ -105,7 +107,8 @@ carry on with `retheme install`.
 retheme c64
 ```
 
-**To update**, fetch the latest version and build the themes again. [What's new?](CHANGELOG.md)
+**To update**, fetch the latest version and build the themes again, then load yours once more.
+[What's new?](CHANGELOG.md)
 
 ```sh
 pipx upgrade retheme
@@ -124,8 +127,8 @@ If something is missing, retheme names it and changes nothing.
 | `ibm3270` | the [IBM 3270](https://github.com/rbanffy/3270font) font (Debian, Ubuntu: `fonts-3270`) |
 | `beos` `winxp` and all `cde_…` | the *DejaVu* fonts, which most systems have |
 
-The other themes only need Plasma's own Breeze icons. In a hurry? `retheme load --force win95`
-switches anyway, with whatever is there.
+The other themes only need Plasma's own Breeze icons. In a hurry? `retheme win95 --force` switches
+anyway, with whatever is there.
 
 </details>
 
@@ -135,73 +138,132 @@ switches anyway, with whatever is there.
 
 ```console
 $ retheme save mine
-Saved the desktop as mine
+Saved the desktop as mine@4b7d2f0: look, panels, menubar, desktop
 
 $ retheme c64
-Loaded Commodore 64-inspired (155 settings changed). Back: retheme undo
+Loaded Commodore 64-inspired (187 settings changed). Back: retheme undo
 
 $ retheme undo
 ```
 
 | Command | What it does |
 |---|---|
-| `retheme` | lists themes and saved desktops; `*` marks the one in use |
+| `retheme` | lists all themes; `*` marks the one in use |
 | `retheme NAME` | switches to it |
 | `retheme undo` | goes back; works several times in a row |
 | `retheme save NAME` | saves the desktop as it is now |
-| `retheme load -n NAME` | only shows what would change |
-| `retheme --help` | shows the rest |
+| `retheme NAME -n` | only shows what would change |
+| `retheme help` | explains the rest |
 
 ### Mix and match
 
-A saved desktop has six parts. Loading one brings back the first two, unless you ask for more:
-
-| Part | What's in it |
-|---|---|
-| `look` | colours, widgets, title bars, icons, fonts, wallpaper… |
-| `panels` | panels and desktop widgets |
-| `shortcuts` | global shortcuts |
-| `windows` | focus, virtual desktops, tiling, window rules |
-| `apps` | settings of Dolphin, Kate, Konsole, KRunner, the screen locker and others |
-| `extra` | files and folders you choose |
+A theme is made of **parts**, and loading it changes only the parts it has. Name several themes and
+they go on top of each other: for each part, the last one that has it wins.
 
 ```sh
-retheme load mine --all              # everything
-retheme load mine --only panels      # your panels, with the look you have now
-retheme load win95 --panels mine     # a theme's look, your panels
+retheme macintosh win95:icons     # System 7 with the icons of Windows 95
+retheme win95 mine:panels         # a theme, but with your own panels
+retheme amiga:-wallpaper,-fonts   # without its wallpaper and its fonts
 ```
 
-For `extra`, list paths inside your home in `~/.config/retheme/extra-paths`, one per line.
+| Part | What's in it | `save` keeps it |
+|---|---|---|
+| `look` | colours, widgets, title bars, icons, fonts, wallpaper… | ✅ |
+| `panels` | which panels, where, with which widgets | ✅ |
+| `menubar` | menus at the top of the screen, or in each window | ✅ |
+| `desktop` | widgets on the desktop, and where its icons are | ✅ |
+| `launchers` | the programs you pinned to the taskbar and the menu | if you ask |
+| `widgets` | your settings of panel widgets: the weather's place, time zones… | if you ask |
+| `windows` | focus, virtual desktops, tiling, window rules | if you ask |
+| `shortcuts` | global shortcuts | if you ask |
+| `apps` | settings of Dolphin, Kate, Konsole, KRunner, the screen locker and others | if you ask |
+| `extra` | files and folders you choose | if you ask |
+
+Most of them have smaller parts inside, such as `look.fonts.titles`: `retheme help parts` draws the
+whole tree. To ask for more or less when saving, name the parts:
+
+```sh
+retheme save backup:all           # everything
+retheme save topmenu:menubar      # a small theme with only the menus' place…
+retheme win95 topmenu             # …to put on top of others
+```
+
+### Make it yours
+
+`~/.config/retheme/config.toml` says what a plain `retheme NAME` or `retheme save NAME` does. It's there
+after the first `retheme install`, with every setting explained. For example, to keep your own panels,
+and one of your themes on top of everything:
+
+```toml
+always = ["myfonts"]
+
+[[load]]
+origin = "builtin"
+exclude = ["panels", "menubar"]
+```
+
+### Older versions, and what needs what
+
+Saving under the same name again makes a new version, and so does an update of retheme. The older ones
+stay, and you can use any of them:
+
+```sh
+retheme versions mine             # lists them, with what changed in each
+retheme mine@-1                   # the one before the newest
+retheme mine@4b7d                 # a certain one, by the start of its name
+retheme clean                     # deletes those that nothing needs, after asking
+```
+
+A theme you save on top of another one refers to it instead of copying it. retheme therefore won't
+remove what another theme or an undo step still needs, unless you insist with `--force`.
+
+| Command | What it shows |
+|---|---|
+| `retheme status` | which part of your desktop came from which theme, and what you changed since |
+| `retheme show NAME` | what is in a theme |
+| `retheme deps NAME` | what it depends on; with `--reverse`, what depends on it |
+| `retheme diff NAME [NAME]` | how two themes differ, or a theme and your desktop |
+| `retheme check` | all problems, and what to do about them |
 
 ### Take it with you
 
 ```sh
-retheme export mine                      # writes mine.retheme
-retheme export mine --only look,panels   # without your shortcuts and application settings
-retheme import mine.retheme              # on the other computer
+retheme export mine               # writes mine.retheme
+retheme export mine:look          # only the look
+retheme import mine.retheme       # on the other computer
 retheme mine
 ```
 
-The file includes the themes, icons, fonts and wallpaper that `mine` uses from your home folder.
-What came with your system is only listed.
+The file includes the themes that `mine` builds on, and the icons, fonts and wallpaper it uses from your
+home folder. What came with your system is only listed. Importing adds what isn't there yet.
 
 > [!WARNING]
 > Only import files from people you trust: themes and panel widgets can contain programs. Before
-> you share one of yours, remember that `apps` and `extra` hold your own settings.
+> you share one of yours, remember that `widgets`, `launchers`, `apps` and `extra` hold personal
+> settings. They are only in it if you asked for them when saving.
 
 ## Good to know
 
 <details>
 <summary>Things that may surprise you</summary>
 
-- **Panels vanish for a moment** when fonts or panels change, because Plasma's shell restarts. Your
-  windows stay. `--keep-shell` avoids it, but the panels' text keeps the old font until you log in
-  again.
+- **Themes bring their own panels**, on the first screen; those on other screens go. Your pinned programs
+  move to the new taskbar, and `retheme undo` puts your panels back. To keep yours for good, see
+  [Make it yours](#make-it-yours).
+- **Panels vanish for a moment** when they or the fonts change, because Plasma's shell restarts. Your
+  windows stay. If only fonts change, `--keep-shell` avoids it, but the panels' text keeps the old font
+  until you log in again.
+- **Menus at the top of the screen** (`macintosh`, `amiga`, `atari_st` and the DOS themes) need programs
+  that support it. KDE's do, but those already open keep their menus in the window until they are opened
+  again. Others always keep them there.
 - **System Settings shows the themes too**, but use `retheme` to switch: a Global Theme can't set
   fonts, the widget theme, the terminal's colours or the wallpaper.
-- **Some windows need reopening.** Most follow at once, but bits of text can keep the old font, and a
-  Konsole window opened before a theme was installed keeps its colours.
-- **GTK applications only get the colours**, and browsers and VS Code follow little of it.
+- **Some windows need reopening.** Most follow at once, but bits of text can keep the old font, as do
+  Kate's documents. Konsole windows opened before a theme was installed keep their colours.
+- **VS Code** gets its colours and font through your `settings.json`, where only those entries change.
+  Its built-in *Visual Studio* themes carry them, so choosing another theme there still works. VSCodium
+  is included.
+- **GTK applications only get the colours**, and browsers follow little of it.
 - **On `macintosh`, `amiga` and `atari_st`, GTK applications with a title bar of their own show no
   window buttons.** KDE cannot make pictures of these themes' buttons for them. They still work if
   you click where they should be.
@@ -215,14 +277,15 @@ What came with your system is only listed.
 
 | What | Where |
 |---|---|
-| Saved desktops and installed themes | `~/.local/share/retheme` |
+| All themes, with their versions | `~/.local/share/retheme` |
+| The configuration | `~/.config/retheme/config.toml` |
 | Undo steps (the last 10) | `~/.local/state/retheme` |
-| Theme files | the usual KDE folders, named `Retheme-*` or `org.retheme.*` |
+| Copies for KDE of the themes' files | the usual KDE folders, named `Retheme-*` or `org.retheme.*` |
 
 Load a look of your own first, then:
 
 ```sh
-retheme uninstall         # removes the themes; your saved desktops stay
+retheme remove --builtin  # removes retheme's own themes; those you saved stay
 pipx uninstall retheme
 ```
 

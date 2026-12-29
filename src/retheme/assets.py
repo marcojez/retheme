@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
@@ -10,16 +11,18 @@ from pathlib import Path
 from retheme import paths
 from retheme.kconfig import KFile
 from retheme.parts import APPLETS
-from retheme.snapshot import Snapshot, image_file
+from retheme.layers import Layer, image_file
 
 
 @dataclass(frozen=True)
 class Need:
-    """Something a snapshot refers to by name, and the files or folders that provide it."""
+    """Something a theme refers to by name, the files or folders that provide it, and the part
+    it is for."""
 
     what: str
     name: str
     found: tuple[Path, ...]
+    part: str = ""
 
     def __str__(self) -> str:
         return f"{self.what} “{self.name}”"
@@ -41,8 +44,9 @@ def _kvantum(name: str) -> Path | None:
     names = dict.fromkeys((name, name.removesuffix("#"), name.removesuffix("Dark")))
     own = (*folders, *(paths.config() / "Kvantum" / n for n in names))
     return next((f for f in own if f.exists()), None) or next(
-        (p for n in names if (p := paths.find_data(f"Kvantum/{n}"))), None
-    )
+        (p for n in names for find in (paths.find_data, paths.find_config)
+         if (p := find(f"Kvantum/{n}"))), None
+    )  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -87,17 +91,20 @@ def _faces(faces: list[Face], weights: set[int]) -> tuple[Path, ...]:
     return tuple(dict.fromkeys(kept or [f.path for f in faces]))
 
 
-def _fonts(texts: Iterable[str | None]) -> Iterator[Need]:
-    """The families in Qt's font descriptions ("Name,10,-1,5,400,0,...")."""
+def _fonts(texts: Iterable[tuple[str, str | None]],
+           have: dict[str, list[Face]] | None = None) -> Iterator[Need]:  # fmt: skip
+    """The families in Qt's font descriptions ("Name,10,-1,5,400,0,..."), with their parts."""
     wanted: dict[str, set[int]] = {}
-    for text in texts:
+    parts: dict[str, str] = {}
+    for part, text in texts:
         family, *rest = (text or "").split(",")
         if family:
             weight = rest[3] if len(rest) > 3 else ""
             wanted.setdefault(family, set()).update({int(weight)} if weight.isdigit() else ())
-    have = font_files() if wanted else {}
+            parts.setdefault(family, part)
+    have = have if have is not None else font_files() if wanted else {}
     for family in sorted(wanted):
-        yield Need("font", family, _faces(have.get(family, []), wanted[family]))
+        yield Need("font", family, _faces(have.get(family, []), wanted[family]), parts[family])
 
 
 def _applet(name: str) -> Path | None:
@@ -108,67 +115,78 @@ def _applet(name: str) -> Path | None:
     )  # fmt: skip
 
 
+def kate_colours(name: str) -> Path | None:
+    """A colour theme in the user's folder. Its file may be called anything."""
+    for path in sorted((paths.data() / "org.kde.syntax-highlighting/themes").glob("*.theme")):
+        try:
+            if json.loads(path.read_text(encoding="utf-8"))["metadata"]["name"] == name:
+                return path
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 def _data(folder: str, suffix: str = "") -> Callable[[str], Path | None]:
     return lambda name: paths.find_data(f"{folder}/{name}{suffix}")
 
 
-def needs(s: Snapshot, *, fonts: bool = True) -> Iterator[Need]:
-    """What ``s`` cannot do without."""
+def needs(s: Layer, *, fonts: bool = True,
+          have: dict[str, list[Face]] | None = None) -> Iterator[Need]:  # fmt: skip
+    """What ``s`` cannot do without. ``have``: the installed fonts, if they are known."""
 
-    def need(what: str, name: str | None, find: Callable[[str], Path | None]) -> Iterator[Need]:
-        if name:
+    def need(part: str, what: str, name: str | None,
+             find: Callable[[str], Path | None]) -> Iterator[Need]:  # fmt: skip
+        if name and part in s.parts:
             path = find(name)
-            yield Need(what, name, (path,) if path else ())
+            yield Need(what, name, (path,) if path else (), part)
 
-    if "look" in s.parts:
-        yield from need("Global Theme", s.value("kdeglobals", "KDE", "LookAndFeelPackage"),
-                        _data("plasma/look-and-feel"))  # fmt: skip
-        yield from need("colour scheme", s.value("kdeglobals", "General", "ColorScheme"),
-                        _data("color-schemes", ".colors"))  # fmt: skip
-        yield from need("Plasma style", s.value("plasmarc", "Theme", "name"),
-                        _data("plasma/desktoptheme"))  # fmt: skip
-        yield from need("icon theme", s.value("kdeglobals", "Icons", "Theme"), icon_folder)
-        yield from need("pointer theme", s.value("kcminputrc", "Mouse", "cursorTheme"),
-                        icon_folder)  # fmt: skip
-        style = s.value("kdeglobals", "KDE", "widgetStyle") or ""
-        if style.lower().startswith("kvantum"):
-            yield from need("Kvantum theme", s.value("Kvantum/kvantum.kvconfig", "General",
-                                                     "theme"), _kvantum)  # fmt: skip
-            own = s.parts["look"].get("Kvantum/kvantum.kvconfig", {}).get("Applications", {})
-            for name in (name for name, programs in own.items() if programs):
-                yield from need("Kvantum theme", name, _kvantum)
-        decoration = s.value("kwinrc", "org.kde.kdecoration2", "theme") or ""
-        if decoration.startswith("__aurorae__svg__"):
-            yield from need("title bar theme", decoration.removeprefix("__aurorae__svg__"),
-                            _data("aurorae/themes"))  # fmt: skip
-        elif s.value("kwinrc", "org.kde.kdecoration2", "library") == "org.kde.kwin.aurorae":
-            yield from need("title bar theme", decoration, _data("kwin/decorations"))
-        yield from need("Konsole profile", s.value("konsolerc", "Desktop Entry", "DefaultProfile"),
-                        _data("konsole"))  # fmt: skip
-        if fonts:
-            yield from _fonts(s.value("kdeglobals", group, key) for group, key in (
-                ("General", "font"), ("General", "fixed"), ("WM", "activeFont")))  # fmt: skip
-    layout = s.parts.get("panels", {}).get(APPLETS, {})
-    for name in sorted({keys["plugin"] or "" for keys in layout.values() if "plugin" in keys}):
-        # containments without their own package (the desktop, the tray) are in Plasma itself
-        if not name.startswith("org.kde."):
-            yield from need("panel widget", name, _applet)
+    yield from need("look.colors", "Global Theme", s.value("kdeglobals", "KDE", "LookAndFeelPackage"),
+                    _data("plasma/look-and-feel"))  # fmt: skip
+    yield from need("look.colors", "colour scheme", s.value("kdeglobals", "General", "ColorScheme"),
+                    _data("color-schemes", ".colors"))  # fmt: skip
+    yield from need("look.panelstyle", "Plasma style", s.value("plasmarc", "Theme", "name"),
+                    _data("plasma/desktoptheme"))  # fmt: skip
+    yield from need("look.icons", "icon theme", s.value("kdeglobals", "Icons", "Theme"), icon_folder)
+    yield from need("look.pointer.theme", "pointer theme",
+                    s.value("kcminputrc", "Mouse", "cursorTheme"), icon_folder)  # fmt: skip
+    style = s.value("kdeglobals", "KDE", "widgetStyle") or ""
+    if style.lower().startswith("kvantum") and "look.controls" in s.parts:
+        file = "Kvantum/kvantum.kvconfig"
+        own = s.parts["look.controls"].settings.get(file, {}).get("Applications", {})
+        for name in (s.value(file, "General", "theme"), *(n for n, used in own.items() if used)):
+            yield from need("look.controls", "Kvantum theme", name, _kvantum)
+    decoration = s.value("kwinrc", "org.kde.kdecoration2", "theme") or ""
+    if decoration.startswith("__aurorae__svg__"):
+        yield from need("look.titlebars.style", "title bar theme",
+                        decoration.removeprefix("__aurorae__svg__"), _data("aurorae/themes"))  # fmt: skip
+    elif s.value("kwinrc", "org.kde.kdecoration2", "library") == "org.kde.kwin.aurorae":
+        yield from need("look.titlebars.style", "title bar theme", decoration,
+                        _data("kwin/decorations"))  # fmt: skip
+    yield from need("look.apps.konsole", "Konsole profile",
+                    s.value("konsolerc", "Desktop Entry", "DefaultProfile"), _data("konsole"))  # fmt: skip
+    colours = s.value("katerc", "KTextEditor Renderer", "Color Theme") or ""
+    if colours.startswith("Retheme-"):  # others may come with Kate
+        yield from need("look.apps.kate", "Kate colours", colours, kate_colours)
+    if fonts:
+        yield from _fonts(((part, s.value("kdeglobals", group, key)) for part, group, key in (
+            ("look.fonts.interface", "General", "font"), ("look.fonts.fixed", "General", "fixed"),
+            ("look.fonts.titles", "WM", "activeFont")) if part in s.parts), have)  # fmt: skip
+    for part, what in (("panels", "panel widget"), ("desktop", "desktop widget")):
+        layout = s.parts[part].settings.get(APPLETS, {}) if part in s.parts else {}
+        for name in sorted({keys["plugin"] or "" for keys in layout.values() if "plugin" in keys}):
+            # containments without their own package (the desktop, the tray) are in Plasma itself
+            if not name.startswith("org.kde."):
+                yield from need(part, what, name, _applet)
     for w in s.wallpapers:
         picture = image_file(w)
         if picture and not w.copy:
-            yield Need("wallpaper", str(picture), (picture,) if picture.exists() else ())
+            there = paths.found(picture)
+            yield Need("wallpaper", str(picture), (there,) if there else (), "look.wallpaper")
 
 
-def missing(s: Snapshot, *, fonts: bool = True) -> list[str]:
-    """What ``s`` needs and the system does not have, in words."""
-    return [str(n) for n in needs(s, fonts=fonts) if not n.found]
-
-
-def extras(s: Snapshot) -> Iterator[Need]:
+def extras(s: Layer) -> Iterator[Need]:
     """What makes it complete, but is not missed enough to refuse loading it: the icon themes
     that others fall back to, the terminal's colours and the less prominent fonts."""
-    if "look" not in s.parts:
-        return
     seen: set[str] = set()
     queue = [s.value("kdeglobals", "Icons", "Theme"), s.value("kcminputrc", "Mouse", "cursorTheme")]
     while queue:
@@ -181,13 +199,16 @@ def extras(s: Snapshot) -> Iterator[Need]:
         yield Need("icon theme", name, (folder,))
         parents = KFile.read(folder / "index.theme").get("Icon Theme", "Inherits") or ""
         queue += [p.strip() for p in parents.split(",")]
-    fonts = [s.value("kdeglobals", "General", k)
+    fonts = [("look.fonts.interface", s.value("kdeglobals", "General", k))
              for k in ("menuFont", "toolBarFont", "smallestReadableFont")]  # fmt: skip
+    name = s.value("katerc", "KTextEditor Renderer", "Color Theme")
+    if name and (path := kate_colours(name)):
+        yield Need("Kate colours", name, (path,), "look.apps.kate")
     profile = s.value("konsolerc", "Desktop Entry", "DefaultProfile")
     file = paths.find_data(f"konsole/{profile}") if profile else None
     if file:
         content = KFile.read(file)
-        fonts.append(content.get("Appearance", "Font"))
+        fonts.append(("look.apps.konsole", content.get("Appearance", "Font")))
         scheme = content.get("Appearance", "ColorScheme")
         colours = paths.find_data(f"konsole/{scheme}.colorscheme") if scheme else None
         if colours:

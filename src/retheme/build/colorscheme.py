@@ -70,7 +70,8 @@ def groups(t: Theme) -> dict[str, dict[str, str]]:
 
 
 def text(t: Theme) -> str:
-    head = {"ColorScheme": t.scheme, "Name": t.name, "shadeSortColumn": "true"}
+    # (its hash is in the settings, so the version cannot be mentioned here)
+    head = {"ColorScheme": t.plain_scheme, "Name": t.name, "shadeSortColumn": "true"}
     parts = groups(t)
     parts = {**{k: v for k, v in parts.items() if k.startswith("Color")}, "General": head,
              "KDE": parts["KDE"], "WM": parts["WM"]}  # fmt: skip

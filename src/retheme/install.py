@@ -1,129 +1,126 @@
-"""Building the themes and putting their files where KDE looks for them."""
+"""Building retheme's own themes."""
 
 from __future__ import annotations
 
+import hashlib
 import json
-import shutil
-import subprocess
+import os
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ProcessPoolExecutor
 from importlib import resources
-from pathlib import Path
 
-from retheme import paths
+from retheme import layout, paths, store
 from retheme.build import (
-    aurorae, colorscheme, decoration, fontconfig, konsole, kvantum, package, plasmastyle, preview,
-    wallpaper,
+    aurorae, colorscheme, decoration, editors, fontconfig, konsole, kvantum, package, panels, plasmastyle,
+    preview, wallpaper,
 )  # fmt: skip
-from retheme.kconfig import write_atomic
-from retheme.snapshot import Snapshot, Wallpaper
-from retheme.theme import Theme
+from retheme.layers import Content, Layer, Wallpaper, sort
+from retheme.parts import BAR, PARTS
+from retheme.theme import Theme, themes
+
+KATE = "data/org.kde.syntax-highlighting/themes"
+#: how many themes are built at the same time
+JOBS = min(os.cpu_count() or 1, 6)
 
 
-class InstallError(RuntimeError):
-    pass
-
-
-def files(t: Theme) -> dict[Path, bytes]:
-    """Every file of a theme, by destination."""
-    data, config = paths.data(), paths.config()
-    out: dict[Path, bytes] = {data / f"color-schemes/{t.scheme}.colors":
-                              colorscheme.text(t).encode()}  # fmt: skip
+def files(t: Theme) -> dict[str, bytes]:
+    """Every file of a theme for KDE's folders, by portable name. Names and texts mention the
+    version as ``paths.VERSION``, as it is made from them."""
+    out = {f"data/color-schemes/{t.scheme}.colors": colorscheme.text(t).encode()}
     for folder, parts in (
-        (config / "Kvantum" / t.asset, kvantum.build(t)),
-        (config / "Kvantum" / t.dolphin, kvantum.build_dolphin(t)),
-        (data / "aurorae/themes" / t.asset, aurorae.build(t)),
-        (data / "kwin/decorations" / t.asset, decoration.build(t)),
-        (data / "plasma/desktoptheme" / t.asset, plasmastyle.build(t)),
-        (data / "plasma/look-and-feel" / t.package, package.build(t)),
+        (f"config/Kvantum/{t.asset}", kvantum.build(t)),
+        (f"config/Kvantum/{t.dolphin}", kvantum.build_dolphin(t)),
+        (f"data/aurorae/themes/{t.asset}", {} if decoration.wanted(t) else aurorae.build(t)),
+        (f"data/kwin/decorations/{t.asset}", decoration.build(t)),
+        (f"data/plasma/desktoptheme/{t.asset}", plasmastyle.build(t) | panels.build(t)),
+        (f"data/plasma/look-and-feel/{t.package}", package.build(t)),
     ):
-        out |= {folder / name: text.encode() for name, text in parts.items()}
-    out |= {data / "plasma/look-and-feel" / t.package / k: v for k, v in preview.build(t).items()}
-    out |= {data / "wallpapers" / t.asset / k: v for k, v in wallpaper.build(t).items()}
-    out[data / f"konsole/{t.asset}.colorscheme"] = konsole.scheme(t).encode()
-    out[data / f"konsole/{t.asset}.profile"] = konsole.profile(t).encode()
-    return out
+        out |= {f"{folder}/{name}": text.encode() for name, text in parts.items()}
+    for folder, pictures in (
+        (f"data/plasma/look-and-feel/{t.package}", preview.build(t)),
+        (f"data/wallpapers/{t.asset}", wallpaper.build(t)),
+    ):
+        out |= {f"{folder}/{name}": content for name, content in pictures.items()}
+    out[f"data/konsole/{t.terminal}.colorscheme"] = konsole.scheme(t).encode()
+    out[f"data/konsole/{t.terminal}.profile"] = konsole.profile(t).encode()
+    out[f"{KATE}/{t.asset}.theme"] = editors.kate(t).encode()
+    return out | fonts(t)
 
 
-def shared(t: Theme) -> dict[Path, bytes]:
-    """Files several themes use: fonts and the rule for pixel fonts."""
+def fonts(t: Theme) -> dict[str, bytes]:
+    """What several themes share: fonts with their licences and credits, and the rule for
+    how they are drawn."""
+    if not t.recipe.fonts:
+        return {}
     source = resources.files("retheme").joinpath("data/fonts")
-    out = {paths.data() / "fonts/retheme" / f: source.joinpath(f).read_bytes()
-           for f in t.recipe.fonts}  # fmt: skip
-    if t.recipe.fonts:
-        out[paths.config() / "fontconfig/conf.d" / fontconfig.FILE] = fontconfig.rule().encode()
-    return out
+    texts = sorted(f.name for f in source.iterdir() if f.name.endswith((".txt", ".md")))
+    out = {f"data/fonts/retheme/{name}": source.joinpath(name).read_bytes()
+           for name in (*t.recipe.fonts, *texts)}  # fmt: skip
+    return out | {f"config/fontconfig/conf.d/{fontconfig.FILE}": fontconfig.rule().encode()}
 
 
-def manifest(t: Theme) -> Snapshot:
-    settings = package.settings(t)
+def manifest(t: Theme) -> Layer:
+    """The theme without its files."""
+    parts = sort(package.settings(t))
+    parts["look.colors"].package = t.package
     image = f"file://{paths.data() / 'wallpapers' / t.asset}/"
-    return Snapshot(
-        name=t.id, kind="theme", title=t.name, complete=False, parts={"look": settings},
-        package=t.package, wallpapers=[Wallpaper(0, "org.kde.image", {"Image": image})],
-    )  # fmt: skip
-
-
-def _record(theme_id: str) -> Path:
-    return paths.installed() / theme_id
+    parts["look.wallpaper"] = Content(wallpapers=[Wallpaper(0, "org.kde.image", {"Image": image})])
+    parts["panels"] = Content(panels.settings(t))
+    parts[BAR] = Content(personal=layout.value(panels.menus(t)))
+    return Layer(t.id, {p: parts[p] for p in PARTS if p in parts}, "builtin", t.name,
+                 family=store.RETHEME)  # fmt: skip
 
 
 def installed() -> list[str]:
-    return sorted(p.parent.name for p in paths.installed().glob("*/files.json"))
+    return [t for t in themes() if store.newest(t)]
 
 
-def _owned(theme_id: str) -> dict[str, list[str]]:
-    file = _record(theme_id) / "files.json"
-    return json.loads(file.read_text()) if file.exists() else {"files": [], "shared": []}
+def build(names: Iterable[str]) -> Iterator[tuple[str, dict[str, bytes]]]:
+    """The files of these themes, several at a time: drawing them takes most of the time."""
+    names = list(names)
+    if len(names) < 3 or JOBS < 2:
+        yield from ((n, _build(n)) for n in names)
+        return
+    with ProcessPoolExecutor(min(JOBS, len(names))) as pool:
+        yield from zip(names, pool.map(_build, names), strict=True)
 
 
-def owned(theme_id: str) -> list[str]:
-    """Every file an installed theme has, the shared ones included."""
-    return [path for paths_ in _owned(theme_id).values() for path in paths_]
+def _build(name: str) -> dict[str, bytes]:
+    return files(themes()[name])
 
 
-def install(t: Theme) -> int:
-    """Install or update a theme; returns the number of files. Never replaces a file
-    retheme did not write."""
-    own, common = files(t), shared(t)
-    before = _owned(t.id)
-    ours = set(before["files"]).union(*(_owned(i)["shared"] for i in (*installed(), t.id)))
-    clash = [p for p in (*own, *common) if p.exists() and str(p) not in ours]
-    if clash:
-        raise InstallError(f"{clash[0]} exists and is not retheme's; nothing was installed")
-    record = _record(t.id)
-    # recorded first, so an interrupted installation can still be removed
-    listing = {"files": sorted(map(str, own)), "shared": sorted(map(str, common))}
-    both = {k: sorted({*listing[k], *before[k]}) for k in listing}
-    write_atomic(record / "files.json", (json.dumps(both, indent=1) + "\n").encode())
-    for path, content in {**own, **common}.items():
-        write_atomic(path, content)
-    others = set().union(*(_owned(i)["shared"] for i in installed() if i != t.id))
-    _remove(set(before["files"]) - set(listing["files"]))
-    _remove(set(before["shared"]) - set(listing["shared"]) - others)
-    write_atomic(record / "snapshot.json", manifest(t).dump().encode())
-    write_atomic(record / "files.json", (json.dumps(listing, indent=1) + "\n").encode())
-    if any(p.suffix == ".ttf" for p in common):
-        subprocess.run(["fc-cache", str(paths.data() / "fonts/retheme")], check=False, timeout=60)
-    return len(own) + len(common)
+def version(t: Theme, content: dict[str, bytes]) -> Layer:
+    """The theme with these files, not stored yet."""
+    layer = manifest(t)
+    layer.assets = {name: hashlib.sha256(data).hexdigest() for name, data in content.items()}
+    return layer
 
 
-def uninstall(theme_id: str) -> int:
-    if theme_id not in installed():
-        raise InstallError(f"{theme_id} is not installed")
-    owned = _owned(theme_id)
-    others = set().union(*(_owned(i)["shared"] for i in installed() if i != theme_id))
-    gone = set(owned["files"]) | (set(owned["shared"]) - others)
-    _remove(gone)
-    shutil.rmtree(_record(theme_id))
-    return len(gone)
+def install(t: Theme, content: dict[str, bytes] | None = None) -> tuple[Layer, bool]:
+    """Keep the theme as this version of retheme builds it. Returns it, and whether it is new.
+    Never replaces a file in KDE's folders that retheme did not write."""
+    content = content or files(t)
+    layer = version(t, content)
+    new = store.add(layer, content)
+    v = store.get(layer.ref)
+    if v is None:
+        raise store.StoreError(f"{t.id} could not be stored")
+    try:
+        store.place(v)
+    except store.StoreError:
+        if new:
+            store.remove([v.ref])
+        raise
+    return v, new
 
 
-def _remove(names: set[str]) -> None:
-    """Delete files, then the folders that this leaves empty."""
-    keep = {paths.data(), paths.config(), Path.home()}
-    for name in sorted(names):
-        path = Path(name)
-        path.unlink(missing_ok=True)
-        for folder in path.parents:
-            if folder in keep or folder.parent in keep or any(folder.iterdir()):
-                break
-            folder.rmdir()
+def known(v: Layer) -> bool:
+    """Whether some release of retheme built this version. (0.1 kept no record.)"""
+    return v.hash in record().get(v.name, {})
+
+
+def record() -> dict[str, dict[str, str]]:
+    """Theme -> the hashes of its versions, oldest first -> the release they came with. Kept by
+    ``tools/record_versions.py``."""
+    file = resources.files("retheme").joinpath("data/versions.json")
+    return json.loads(file.read_text(encoding="utf-8"))

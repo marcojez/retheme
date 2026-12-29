@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+import re
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -24,13 +26,24 @@ def state() -> Path:
     return _xdg("XDG_STATE_HOME", ".local/state") / "retheme"
 
 
-def installed() -> Path:
-    """Manifests of the installed themes."""
+def themes() -> Path:
+    """Every version of every theme: ``themes/NAME/HASH``."""
     return data() / "retheme" / "themes"
 
 
-def snapshots() -> Path:
-    return data() / "retheme" / "snapshots"
+#: folders laid out like ``roots()`` that are searched, too: versions not in KDE's folders now
+_also: list[Path] = []
+
+
+@contextmanager
+def also(folders: Iterable[Path]) -> Iterator[None]:
+    """Find what these versions of themes have as if it were in place."""
+    before = _also[:]
+    _also.extend(folders)
+    try:
+        yield
+    finally:
+        _also[:] = before
 
 
 def data_dirs() -> list[Path]:
@@ -40,7 +53,22 @@ def data_dirs() -> list[Path]:
 
 def find_data(relative: str) -> Path | None:
     """The first ``relative`` path under the data folders, the user's first."""
-    return next((d / relative for d in data_dirs() if (d / relative).exists()), None)
+    folders = (*data_dirs(), *(f / "data" for f in _also))
+    return next((d / relative for d in folders if (d / relative).exists()), None)
+
+
+def find_config(relative: str) -> Path | None:
+    folders = (config(), *(f / "config" for f in _also))
+    return next((d / relative for d in folders if (d / relative).exists()), None)
+
+
+def found(path: Path) -> Path | None:
+    """The file or folder itself, or where a version that is not in KDE's folders has it."""
+    try:
+        inside = [f / name(path) for f in _also]
+    except ValueError:  # not in the home folder
+        inside = []
+    return next((p for p in (path, *inside) if p.exists()), None)
 
 
 # ------------------------------------------------------------------ portable names
@@ -70,3 +98,39 @@ def place(name: str, where: Mapping[str, Path] | None = None) -> Path:
     if folder is None or not rest or ".." in Path(rest).parts or Path(rest).is_absolute():
         raise ValueError(f"not a path retheme can use: {name}")
     return folder / rest
+
+
+# ------------------------------------------------------------------ portable texts
+
+#: stands for a version's own hash in what the hash is made from
+VERSION = "@VERSION@"
+SHORT = 7  # how much of a hash is shown, and used in file names
+
+
+def portable(value, version: str = ""):
+    """Settings without what is only true here: the home folder and, for files of the theme
+    itself, the name of its version."""
+    for folder, mark in ((data(), "@DATA@"), (config(), "@CONFIG@"), (Path.home(), "@HOME@")):
+        value = _swap(value, re.compile(re.escape(str(folder)) + r"(?=/|$)"), mark)
+    return _swap(value, _version(version), f"-{VERSION}") if version else value
+
+
+def local(value, version: str = ""):
+    """The inverse of :func:`portable`."""
+    for folder, mark in ((data(), "@DATA@"), (config(), "@CONFIG@"), (Path.home(), "@HOME@")):
+        value = _swap(value, re.compile(f"{mark}(?=/|$)"), str(folder))
+    return _swap(value, re.compile(f"-{VERSION}"), f"-{version[:SHORT]}") if version else value
+
+
+def _version(version: str) -> re.Pattern:
+    return re.compile(f"-{version[:SHORT]}(?![0-9a-f])")
+
+
+def _swap(value, old: re.Pattern, new: str):
+    if isinstance(value, str):
+        return old.sub(lambda m: new, value)
+    if isinstance(value, list):
+        return [_swap(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {_swap(k, old, new): _swap(v, old, new) for k, v in value.items()}
+    return value
