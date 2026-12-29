@@ -166,3 +166,15 @@ def test_installed_themes_and_what_uses_them(desktop, home):
         cli.main(["undo"])
     assert switch.undo_entries() == [] and scheme.exists()
     assert "undo" not in str(store.reasons())
+
+
+def test_a_home_folder_that_has_moved(desktop, tmp_path_factory):
+    built_in("amiga")
+    listing = paths.themes() / "amiga/files.json"
+    files = json.loads(listing.read_text())
+    old = tmp_path_factory.mktemp("before") / "old"
+    old.write_text("x")
+    listing.write_text(json.dumps(files | {"shared": [str(old)]}))
+    migrate.run()
+    v = store.newest("amiga")
+    assert store.damage(v) == [] and not any("old" in name for name in v.assets)

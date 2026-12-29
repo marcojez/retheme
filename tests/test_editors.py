@@ -2,6 +2,8 @@
 
 import json
 import re
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -211,8 +213,10 @@ def test_an_open_kate_writes_its_old_font_back(desktop, monkeypatch, late):
     if late:
         monkeypatch.setattr(switch, "_kate", lambda *_: [] if kate() else [])
     else:
-        monkeypatch.setattr(switch.time, "sleep", kate)
-    monkeypatch.setattr(switch.time, "monotonic", iter(range(100)).__next__)
+        clock = [0.0]
+        monkeypatch.setattr(switch, "time", SimpleNamespace(
+            monotonic=lambda: clock[0], time_ns=time.time_ns,
+            sleep=lambda s: (kate(), clock.__setitem__(0, clock[0] + s))))  # fmt: skip
     result = switch.load(v, force=True)
     assert result.warnings.count(switch.KATE_FONT) == 1 and writes
     assert KFile.read(desktop / "katerc").get(group, "Text Font") is None

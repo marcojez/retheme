@@ -140,7 +140,8 @@ def _by_itself(change: Change, follows: bool, layer: Layer) -> bool:
     if change.part == KATE:
         return _by_kate(change, layer)
     if change.part == "look.colors":
-        return follows and change.file == "kdeglobals"
+        noted = change.key == "LastUsedCustomAccentColor" or {change.old, change.new} == {None, ""}
+        return noted or (follows and change.file == "kdeglobals")
     if change.part == "desktop" and "][Applets][" not in change.group:
         return True
     if change.part not in ("panels", "desktop"):

@@ -296,3 +296,16 @@ def test_konsole_reports_an_error_for_a_profile_it_did_set(monkeypatch):
     tab = live.Terminal("org.kde.konsole-1", "/Sessions/1")
     assert tab.set_profile("Apple II-inspired")
     assert not tab.set_profile("Unknown")
+
+
+def test_the_last_accent_colour_is_only_a_note(desktop):
+    install.install(themes()["win95"])
+    cli.main(["win95"])
+    v = store.newest("win95")
+    f = KFile.read(paths.config() / "kdeglobals")
+    f.set("General", "LastUsedCustomAccentColor", "1,2,3")
+    f.write(paths.config() / "kdeglobals")
+    assert switch.changed(v) == {}
+    f.set("General", "ColorScheme", "Other")
+    f.write(paths.config() / "kdeglobals")
+    assert [c.key for c in switch.changed(v)["look.colors"]] == ["ColorScheme"]

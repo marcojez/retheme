@@ -91,7 +91,8 @@ def _built_in(folder: Path) -> None:
     except (OSError, ValueError):
         listing = {}
     here = [Path(f) for names in listing.values() for f in names]
-    names = {paths.name(f): f for f in here if f.is_file()}
+    homes = tuple(paths.roots().values())  # not where the home folder was once
+    names = {paths.name(f): f for f in here if f.is_file() and any(map(f.is_relative_to, homes))}
     layer = Layer.load(folder)
     layer.date, layer.family = _date(folder / OLD_FILE), store.RETHEME
     layer.assets = {name: digest(file) or "" for name, file in names.items()}
