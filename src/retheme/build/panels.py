@@ -51,18 +51,18 @@ class Bar:
     clear: bool = False  # lets the desktop shine through
 
 
-_TASKBAR = (Bar("bottom", 30, "start tasks tray clock"),)
+_TASKBAR = (Bar("bottom", 40, "start tasks tray clock"),)
 #: the menus at the top of the screen, as where one program had it for itself
-_MENU_AND_STATUS = (Bar("top", 24, "start menus gap clock"), Bar("bottom", 24, "tasks tray"))
-_STATUS = (Bar("bottom", 26, "start tasks tray clock"),)
+_MENU_AND_STATUS = (Bar("top", 24, "start menus gap clock"), Bar("bottom", 34, "tasks tray"))
+_STATUS = (Bar("bottom", 36, "start tasks tray clock"),)
 
 #: by the recipe's relief, or by the theme's own name
 LAYOUTS: dict[str, tuple[Bar, ...]] = {
     "win95": _TASKBAR,
     "win31": (Bar("bottom", 44, "start windows minimized gap tray clock"),),
     "luna": _TASKBAR,
-    "winvista": (Bar("bottom", 34, "start tasks tray clock", clear=True),),
-    "win7": (Bar("bottom", 42, "start icons tray date peek", clear=True),),
+    "winvista": (Bar("bottom", 44, "start tasks tray clock", clear=True),),
+    "win7": (Bar("bottom", 52, "start icons tray date peek", clear=True),),
     "mac": (Bar("top", 26, "start menus gap clock tray windows"),),
     "workbench": (Bar("top", 26, "start menus gap tray clock windows"),),
     "gem": (Bar("top", 26, "start menus gap tray clock windows"),),
@@ -71,7 +71,7 @@ LAYOUTS: dict[str, tuple[Bar, ...]] = {
     "lcars": (Bar("left", 72, "start icons gap tray clock"),),
     "dos": _MENU_AND_STATUS,
     "outline": _STATUS, "zx81": _STATUS, "spectrum": _STATUS,
-    "grid": (Bar("bottom", 40, "start gap icons gap tray clock"),),
+    "grid": (Bar("bottom", 50, "start gap icons gap tray clock"),),
 }  # fmt: skip
 
 
@@ -104,6 +104,8 @@ def settings(t: Theme) -> dict[str, Layout]:
             groups[place] = {"immutability": "1", "plugin": plugin}
             for group, keys in own.items():
                 groups[f"{place}][{group}"] = dict(keys)
+            if name in ("clock", "date") and form == "2":
+                groups[f"{place}][{_LOOKS}"] |= _clock(t)
             if name == "start":
                 groups[f"{place}][{_GENERAL}"] |= _button(t)
             order.append(str(number))
@@ -115,6 +117,13 @@ def settings(t: Theme) -> dict[str, Layout]:
                        "alignment": ALIGN[bar.align or "centre"]}  # fmt: skip
         views[f"{view}][Defaults"] = {"thickness": str(bar.size)}
     return {APPLETS: groups, layout.VIEWS: views}
+
+
+def _clock(t: Theme) -> dict[str, str]:
+    """Letters as large as elsewhere, in the desktop's font: by itself, the clock fills the bar."""
+    size = t.recipe.ui.pixels * 72 / 96 if t.recipe.ui.pixels else t.recipe.ui.points
+    return {"autoFontAndSize": "false", "fontSize": f"{size:.0f}",
+            "fontWeight": str(t.recipe.ui.weight)}  # fmt: skip
 
 
 def _button(t: Theme) -> dict[str, str]:
