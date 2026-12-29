@@ -5,7 +5,7 @@ What is new for people who use retheme, newest first. How versions are numbered 
 
 After an update, run `retheme install` to rebuild the themes, then load yours again.
 
-## Next
+## 0.2.0
 
 There are no more snapshots, only themes: the ones that come with retheme, those you save and those you
 import. They have parts and versions, and go on top of each other.
