@@ -48,7 +48,9 @@ Only the ends of the tree have content; the others are names for a group.
 | `look.wallpaper`, `look.splash`, `look.lockscreen` | |
 | `look.apps.konsole`, `.kate`, `.vscode` | colours and fonts inside programs |
 | `menubar` | at the top of the screen, or in each window |
-| `panels` | the whole layout: its entries refer to each other, so it cannot be split |
+| `panels` | which panels, where, with which widgets: one part, as its entries refer to each other |
+| `launchers.taskbar`, `.menu` | the programs pinned to the taskbar; the menu's favourites |
+| `widgets` | the personal settings of widgets: the weather's place, time zones, hidden tray icons |
 | `windows.focus`, `.effects`, `.desktops`, `.switcher`, `.rules`, `.other` | how windows behave |
 | `shortcuts.windows`, `.programs` | |
 | `apps.dolphin`, `.kate`, `.konsole`, … | how programs behave, not how they look |
@@ -60,6 +62,30 @@ Only the ends of the tree have content; the others are names for a group.
   which built-in themes leave alone today, is not in the same part as its theme.
 - Values in `kdedefaults` belong to the part they are the default for. The Global Theme that Plasma
   shows is that of the theme `look.colors` came from.
+
+## Launchers and personal settings
+
+Which programs someone pins says nothing about a theme. So `launchers` and `widgets` are parts that
+built-in themes never have and that `save` leaves out unless asked. Like any part a theme does not
+have, they stay as they are.
+
+Plasma keeps most of them inside the panel layout, though: `launchers` of the task managers,
+`launcherUrls` of Quicklaunch. When a theme brings another layout, retheme therefore
+
+1. reads them from the present panels,
+2. puts them into the new ones: by screen, and the main list into any taskbar that is left over,
+3. keeps them in `~/.local/share/retheme/personal.json`, for layouts that have no taskbar. The next
+   one that does gets them back.
+
+- The favourites of the application menu are not in the layout, but in the activity manager's database.
+  Their order (`kactivitymanagerd-statsrc`) goes by the number of the menu widget, so it is copied to
+  the new widget's number while Plasma is stopped. To be tested.
+- `parts.py` lists which settings of which widgets are personal. What is not in the list belongs to the
+  layout.
+- Undo leaves them alone too, unless loading had changed them: a program pinned since then stays pinned.
+- `retheme save work:launchers` makes a set of launchers to switch to.
+- An icon of a single program placed right on a panel is a widget, and stays part of the layout. `show`
+  points them out.
 
 ## Loading
 
@@ -82,9 +108,6 @@ of `win95` is at the user's own risk.
 # always goes on top
 always = ["globalmenu"]
 
-# what "retheme save NAME" stores
-save = ["look", "panels", "menubar"]
-
 # paths for the part "extra" (the file extra-paths is still read)
 extra = ["~/.config/starship.toml"]
 
@@ -97,12 +120,17 @@ exclude = ["shortcuts", "windows", "apps"]
 themes = ".*"
 origin = "builtin"
 exclude = ["look.pointer", "look.fonts.fixed"]
+
+# which parts "retheme save NAME" stores; without a rule, look, panels and menubar
+[[save]]
+themes = "backup.*"
+include = ["all"]
 ```
 
 - `themes` is a regular expression for the whole name: `marco1` does not match `marco10`. `origin` is
   optional.
-- All rules that match apply, from top to bottom. `include` keeps only the parts it names, `exclude`
-  takes parts away.
+- All rules that match apply, from top to bottom. `include` chooses these parts instead of the ones so
+  far, `exclude` takes parts away.
 - Parts named on the command line replace the rules for that theme, and also win over `always`.
 - A bad expression or an unknown part stops retheme before it changes anything.
 - `--dry-run` says which rule left out what.
@@ -135,8 +163,9 @@ name, title and date are not in it.
 - Saving what is already the newest version does nothing. If it equals an older one, that one becomes
   the newest again.
 - The home folder is replaced by `@HOME@` before hashing, as in exported files now.
-- KDE finds a theme's files by name, so their names contain the version: `Retheme-amiga-9c41e07`. The
-  files mention these names themselves, so the hash is taken with a placeholder in their place.
+- KDE finds a theme's files by name, so their names contain the version: `Retheme-amiga-9c41e07`
+  (except [Konsole's](#files)). The files mention these names themselves, so the hash is taken with a
+  placeholder in their place.
 - A new name also makes KWin and Kvantum read the files again. Loading another theme and then the
   updated one is no longer needed.
 
@@ -214,9 +243,18 @@ menubar         global                            own
 
 `~/.local/share/retheme/themes/NAME/HASH/` holds `theme.json` and the files.
 
-The newest version of each theme is also in KDE's folders all the time, as now: Konsole windows only
-know the profiles that were there when they started, and Plasma the fonts. Older versions are put
-there when they are loaded, and taken away when nothing uses them. Fonts stay.
+The newest version of each theme is also in KDE's folders all the time, as now. Older versions are put
+there when they are loaded, and taken away when nothing uses them. Fonts stay: Plasma only knows
+those that were there when it started.
+
+**Konsole's two files have no version in their names**, and get the content of the version that is
+loaded. Open windows only know the profiles that were there when they started, so with a new name they
+would stop following a theme after each update. Tested with Konsole 26.08:
+
+- Changing to a known profile from another one reads its colours from the file again, but not its font.
+- So open windows get an updated theme's colours. If the update changed the terminal's font, they keep
+  the old one until reopened.
+- If the profile is in use already, retheme sets another one for a moment.
 
 ## Exporting and importing
 
@@ -282,15 +320,16 @@ settings files; panels, menu bar, shortcuts, wallpaper and VS Code have their ow
 
 - Snapshots become themes with one version, and undo steps keep working.
 - They load the same parts as before: retheme adds a `[[load]]` rule for them that leaves out
-  `shortcuts`, `windows`, `apps` and `extra`, and says so.
+  `shortcuts`, `windows`, `apps` and `extra`, and says so. New: their pinned programs become the part
+  `launchers`, which it leaves out as well.
 - Themes installed by 0.1 keep their files until no snapshot or undo step uses them.
 
 ## Steps
 
 Each is a pull request that works by itself.
 
-1. Parts, handlers, layers, the configuration, and one list of themes, with `list`, `status` and `show`.
-   Existing snapshots move over.
+1. Parts, handlers, layers, the configuration, launchers, and one list of themes, with `list`, `status`
+   and `show`. Existing snapshots move over.
 2. Versions, dependencies and problems, with `deps`, `versions`, `diff`, `check`, `remove` and `clean`.
 3. Exporting and importing.
 4. The menu bar, and built-in themes that have it.
