@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from retheme import config, paths, state, store
-from retheme.layers import OLD_FILE, Layer, digest
+from retheme.layers import OLD_FILE, UNKNOWN_THEN, Content, Layer, capture, digest
 from retheme.parts import PARTS, within
 
 
@@ -36,6 +36,7 @@ def run() -> list[str]:
     for folder in saved:
         layer = Layer.load(folder)
         layer.name, layer.date = folder.name, _date(folder / OLD_FILE)
+        _complete(layer)
         store.note_uses(layer)
         store.add(layer)
         target = kept() / folder.name
@@ -59,8 +60,19 @@ def run() -> list[str]:
         names = [f.name for f in saved]
         config.keep_loading(names)
         out.append(f"Your snapshots are themes now: {', '.join(names)}. They load the same parts "
-                   f"as before, which {config.file()} can change")  # fmt: skip
+                   f"as before, and Kate's, VS Code's and Alt+Tab's looks, which themes change now. "
+                   f"{config.file()} can change that")  # fmt: skip
     return out
+
+
+def _complete(layer: Layer) -> None:
+    """Add how the programs look now that 0.1 left alone, so that this theme brings it back after
+    one that changes them."""
+    if any(within(p, "look") for p in layer.parts):
+        lack = [p for p in UNKNOWN_THEN if p not in layer.parts]
+        for name, content in capture(layer.name, lack).parts.items():
+            layer.parts[name] = Content(content.settings, theme=layer.name)
+        layer.parts = {p: layer.parts[p] for p in PARTS if p in layer.parts}
 
 
 def _date(file: Path) -> str:

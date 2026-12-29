@@ -1,6 +1,7 @@
 # The themes
 
-Pictures of private test sessions with a plain panel; your own panels stay as they are.
+Pictures of private test sessions. The panels come with the themes; the programs on them are the ones you
+pinned.
 
 | | | | |
 |---|---|---|---|

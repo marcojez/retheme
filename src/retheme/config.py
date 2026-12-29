@@ -161,7 +161,6 @@ def keep_loading(names: list[str]) -> None:
 [[load]]
 themes = '{pattern}'
 include = ["look", "panels", "menubar", "desktop"]
-exclude = ["look.switcher", "look.apps.kate"]
 """
     write_atomic(file(), (text.rstrip("\n") + "\n\n" + rule).encode())
 
@@ -261,6 +260,11 @@ _TEXT = r'''# retheme's configuration.
 #     [[load]]
 #     origin = "builtin"
 #     exclude = ["panels", "menubar"]
+#
+# Leave Kate and VS Code alone:
+#
+#     [[load]]
+#     exclude = ["look.apps.kate", "look.apps.vscode"]
 #
 # Take only colours and icons from themes that others made:
 #

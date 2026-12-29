@@ -29,7 +29,7 @@ def test_every_example_in_it_works(home):
                 if re.match(r"#     (\[\[|\w+ = )", line)]  # fmt: skip
     assert len(examples) > 15
     parsed = config.parse("\n".join(examples))
-    assert len(parsed.load) == 5 and len(parsed.save) == 2 and parsed.always and parsed.extra
+    assert len(parsed.load) == 6 and len(parsed.save) == 2 and parsed.always and parsed.extra
 
 
 def test_rules_apply_from_top_to_bottom():

@@ -243,6 +243,10 @@ OLD_PARTS = {
 }  # fmt: skip
 
 
+#: parts of the look that 0.1 did not know. Nor did its themes change them.
+UNKNOWN_THEN = ("look.switcher", *MAYBE)
+
+
 def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
     """Format 1, of retheme 0.1. A saved look was ``complete``: it stood for every setting of
     its parts. Installed themes were not."""
@@ -261,7 +265,7 @@ def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
         for name, digest in names.items():
             where = "extra" if old == "extra" else _with_tree(name)
             parts.setdefault(where, Content()).files[name] = digest
-    for name in ("look.switcher", *MAYBE):  # not known to 0.1
+    for name in UNKNOWN_THEN:
         if name in parts and not parts[name].settings:
             del parts[name]
     if "panels" in parts:

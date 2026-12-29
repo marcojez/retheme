@@ -438,7 +438,7 @@ def parser() -> argparse.ArgumentParser:
         q.add_argument(old, help=argparse.SUPPRESS)
     q.add_argument("--all", action="store_true", help=argparse.SUPPRESS)
     q = add("save", cmd_save)
-    q.add_argument("name", metavar=some, help="its name, and the parts to save if not the usual "
+    q.add_argument("name", metavar="NAME[:PARTS]", help="its name, and the parts to save if not the usual "
                    "ones: backup:all")  # fmt: skip
     q.add_argument("--force", action="store_true", help=argparse.SUPPRESS)  # until 0.1
     q = add("undo", cmd_undo)

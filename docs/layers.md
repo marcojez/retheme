@@ -1,13 +1,14 @@
 # Themes in layers
 
-A design, not built yet. It replaces the split between themes and snapshots.
+What a theme is, and the rules for loading, saving, versions and exchange. How the code does it is in
+[design.md](design.md).
 
 ## In short
 
 - There are only **themes**. Each says where it came from: `builtin`, `snapshot` or `imported`.
 - A theme is a table of **parts** (`look.icons`, `menubar`, …). Loading it leaves the parts it does not
   have as they are.
-- Themes are **layered**: `retheme macintosh globalmenu win95:look.icons`. For each part, the last
+- Themes are **layered**: `retheme macintosh topmenu win95:look.icons`. For each part, the last
   theme that has it wins.
 - Themes have **versions**, named by a hash. A version never changes; saving makes a new one.
 - A part holds its own content, or **points to** that part in a version of another theme.
@@ -46,10 +47,12 @@ Only the ends of the tree have content; the others are names for a group.
 | `look.pointer.theme`, `.size` | |
 | `look.fonts.interface`, `.fixed`, `.titles` | |
 | `look.wallpaper`, `look.splash`, `look.lockscreen` | |
+| `look.switcher` | how Alt+Tab looks |
 | `look.breeze`, `look.gtk`, `look.daynight` | options of Breeze; GTK programs; changing between light and dark |
 | `look.apps.konsole`, `.kate`, `.vscode` | colours and fonts inside programs |
 | `menubar` | at the top of the screen, or in each window |
 | `panels` | which panels, where, with which widgets: one part, as its entries refer to each other |
+| `desktop` | the widgets on the desktop, its icons and mouse actions |
 | `launchers.taskbar`, `.menu` | the programs pinned to the taskbar; the menu's favourites |
 | `widgets` | the personal settings of widgets: the weather's place, time zones, hidden tray icons |
 | `windows.focus`, `.effects`, `.desktops`, `.switcher`, `.rules`, `.other` | how windows behave |
@@ -63,6 +66,8 @@ Only the ends of the tree have content; the others are names for a group.
   which built-in themes leave alone today, is not in the same part as its theme.
 - Values in `kdedefaults` belong to the part they are the default for. The Global Theme that Plasma
   shows is that of the theme `look.colors` came from.
+- A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
+  loading one never creates a program's settings.
 
 ## Launchers and personal settings
 
@@ -97,20 +102,20 @@ Plasma keeps most of them inside the panel layout, though: `launchers` of the ta
 4. Take one undo step, write, tell the desktop, read back. Plasma restarts once at most.
 
 `retheme a b` ends the same as `retheme a` and then `retheme b`, except that `always` (below) goes on
-top each time. There will be a test for that.
+top each time. There is a test for that.
 
 Any mix may be loaded, but only whole themes are checked for readable text. `amiga` with the colours
 of `win95` is at the user's own risk.
 
 ## Configuration
 
-`~/.config/retheme/config.toml`:
+`~/.config/retheme/config.toml`; for example:
 
 ```toml
 # always goes on top
-always = ["globalmenu"]
+always = ["topmenu"]
 
-# paths for the part "extra" (the file extra-paths is still read)
+# paths for the part "extra" (0.1's file extra-paths is still read)
 extra = ["~/.config/starship.toml"]
 
 # which parts a plain "retheme NAME" loads; without a rule, all of them
@@ -119,11 +124,10 @@ themes = "marco.*"
 exclude = ["shortcuts", "windows", "apps"]
 
 [[load]]
-themes = ".*"
 origin = "builtin"
-exclude = ["look.pointer", "look.fonts.fixed"]
+exclude = ["panels", "menubar"]
 
-# which parts "retheme save NAME" stores; without a rule, look, panels and menubar
+# which parts "retheme save NAME" stores; without a rule, look, panels, menubar and desktop
 [[save]]
 themes = "backup.*"
 include = ["all"]
@@ -151,7 +155,7 @@ are; `always = ["myfonts"]` brings back particular ones.
 ```sh
 retheme save mydesk                 # the parts in the configuration
 retheme save mydesk:all             # everything, as a backup
-retheme save globalmenu:menubar     # a partial theme, to put on top of others
+retheme save topmenu:menubar        # a partial theme, to put on top of others
 ```
 
 A part that is still as a loaded theme set it is stored as a pointer to that theme's version, any
@@ -179,8 +183,8 @@ name, title and date are not in it.
 
 **Built-in themes.** retheme can only build the version it was made for; older ones are kept as built
 files, about 1 MB each (31 MB for all 29). Their hashes are recorded in the repository, for every
-release. A test fails if a theme's files change and its hash does not. The record also tells whether
-an imported file that claims to be a built-in theme is one.
+release (`data/versions.json`, by `tools/record_versions.py`). A test fails if what is built has
+another hash. The record also tells whether an imported file that claims to be a built-in theme is one.
 
 ## Dependencies
 
@@ -199,7 +203,7 @@ A theme depends on the versions its parts point to, and on themes whose files it
 
 | Command | Shows |
 |---|---|
-| `list` | all themes: origin, colours, number of versions, which are in use, which have problems |
+| `list` | all themes: origin, number of versions, which are in use, which have problems |
 | `status` | the desktop now: its layers, which part came from which, and what was changed since |
 | `show THEME` | one theme: origin, date, its parts with their values in words, and problems |
 | `deps THEME` | what it depends on, as a tree; `--reverse`: what depends on it |
@@ -212,20 +216,18 @@ They change nothing, and take the same `THEME@VERSION:PARTS` as loading does.
 
 ```
 $ retheme show mydesk
-mydesk @4b7d2f0   snapshot · 2 Jan 2027, 18:04 · newest of 3 versions
-██ ██ ██ ██ ██ ██
-
-look
-├─ colors       amiga @9c41e07
-├─ controls     amiga @9c41e07
-├─ icons        Breeze Dark                       own
-├─ fonts
-│  ├─ interface Topaz 12                          own, font from amiga @9c41e07
-│  └─ fixed     Iosevka Term 11                   own   ✗ font not installed
-└─ wallpaper    macintosh @77ab310                ! version gone, @c02e9d4 is used
-menubar         global                            own
-
-1 error, 1 warning: retheme check mydesk
+mydesk @fb1e23e  saved here · 29 Dec 2026, 20:23 · newest of 2 versions
+parts
+├── look
+│   ├── colors              RethemeAmiga   from amiga@7d15e92
+│   ├── icons               We10X   from win95@09e9337   ✗ icon theme “We10X” is not installed
+│   ├── fonts
+│   │   ├── interface       Retheme W95FA 12   from win95@09e9337
+…
+├── panels                  1 panel: top   from amiga@7d15e92
+├── menubar                 at the top of the screen   from amiga@7d15e92
+└── desktop                 nothing set: as it comes with Plasma
+1 error: retheme check mydesk
 ```
 
 **Help** is in the program, so nobody needs this page:
@@ -256,7 +258,6 @@ so they cannot disagree.
 - `--json` gives the same facts to scripts. `check` ends with 1 if there are errors.
 - Drawn with the library [rich](https://github.com/Textualize/rich), which knows about widths, trees and
   terminals. It is loaded only for these commands, so switching does not get slower.
-- `show --picture` could show the preview in terminals that can display pictures. An extra, for later.
 
 ## Files
 
@@ -291,6 +292,9 @@ On import, every hash is checked against the content. Then, for each theme in th
 To tell the last two apart, a theme gets a random number when it is first saved, and keeps it in every
 version and export.
 
+Built-in themes have a fixed one, `retheme`. An imported version of one keeps its place below the one
+that this retheme built, so that a plain `amiga` stays what it was.
+
 Themes can contain programs (QML title bars, panel widgets, Kate's tools), so the warning to import
 only from people one trusts stays.
 
@@ -302,54 +306,39 @@ Plasma has no setting for this: the menu is at the top if a panel has the *Globa
 - **In each window**: retheme removes the widget from any panel, and the panel if it was retheme's.
 - Nothing else in the panels changes, and undo puts everything back where it was.
 
-`macintosh`, `amiga` and `atari_st` get the global one, as the originals had; the other built-in themes
-get menus in windows. As now, all built-in themes have the same parts, so none leaves traces in the
-next. Programs that do not support a global menu keep their own.
+`macintosh`, `amiga`, `atari_st` and the DOS themes get the global one, as the originals had; the other
+built-in themes get menus in windows. All built-in themes have the same parts, so none leaves traces in
+the next. Programs that do not support a global menu keep their own.
 
 ## Programs
 
 Each program needs code of its own to read, write and tell it about changes.
 
-- **Kate** (and KWrite): a colour theme file and a few settings.
-- **VS Code**: its `settings.json` belongs to the user, so only our keys in it are edited. Colours have
-  to come as an extension. To find out: does it notice a new one without a restart?
+- **Kate** (and KWrite): a colour theme file and two settings. Kate is left to choose by itself, which is
+  the theme with the desktop's own background and selection, as then open windows follow. Two themes with
+  the same two colours (`win31` and `win95`; `macintosh`, `atari_st` and `zx81`) share the colours of the
+  first. The font is the desktop's one for code.
+- **VS Code** and its free builds: its `settings.json` belongs to the user, so only our keys in it are
+  edited, comments and order stay, and a file that is damaged is left alone. It takes colours there
+  directly, for one of its own themes at a time, so no extension is needed and open windows follow.
 - Not Vim and Emacs: their configuration is often a program. In a terminal they can use its colours.
 
-## Commands
+## The built-in themes' panels
 
-| Now | Then |
-|---|---|
-| `load X --only look` | `X:look` |
-| `load X --all` | `X:all` |
-| `load X --panels Y` | `X Y:panels` |
-| `delete`, `uninstall` | `remove` |
-| `save X --force` | `save X` |
-| | `config`, `help`, `status`, `show`, `deps`, `versions`, `diff`, `check`, `clean` |
-
-`list`, `undo`, `install`, `export` and `import` stay. A theme that has the name of a new command can
-still be loaded with `retheme load NAME`.
-
-## In the code
-
-`switch.load` treats panels, shortcuts and wallpaper as special cases. Instead, each part gets a
-handler that can read, compare, write and tell the desktop. Most parts share the one for KDE's
-settings files; panels, menu bar, shortcuts, wallpaper and VS Code have their own.
+They follow what the originals had, with Plasma's widgets (`build/panels.py`): a taskbar with a start
+button for Windows, a menu bar for `macintosh`, `amiga` and `atari_st`, the Deskbar for `beos`, a centred
+dock for CDE, a bar on the left for `lcars`, menus at the top and tasks at the bottom for the DOS
+programs, and a thin line at the bottom for terminals and home computers. They are on the first screen.
+Pinned programs come from the user (see [above](#launchers-and-personal-settings)).
 
 ## Coming from 0.1
 
-- Snapshots become themes with one version, and undo steps keep working.
-- They load the same parts as before: retheme adds a `[[load]]` rule for them that leaves out
-  `shortcuts`, `windows`, `apps` and `extra`, and says so. New: their pinned programs become the part
-  `launchers`, which it leaves out as well.
-- Themes installed by 0.1 keep their files until no snapshot or undo step uses them.
-
-## Steps
-
-Each is a pull request that works by itself.
-
-1. Parts, handlers, layers, the configuration, launchers, and one list of themes, with `list`, `status`,
-   `show`, `config` and `help`. Existing snapshots move over.
-2. Versions, dependencies and problems, with `deps`, `versions`, `diff`, `check`, `remove` and `clean`.
-3. Exporting and importing.
-4. The menu bar, and built-in themes that have it.
-5. Kate, then VS Code.
+- Snapshots become themes with one version, and undo steps keep working. The old folder is kept aside
+  (`old-snapshots`) until `retheme clean`.
+- They load the same parts as before: retheme adds a `[[load]]` rule for them, and says so. New: their
+  pinned programs become the part `launchers`, which is not loaded.
+- 0.1 left Kate, VS Code and the look of Alt+Tab alone. How they look at the time is added to the
+  snapshots, or what a new theme does to them would stay.
+- Themes installed by 0.1 keep their files until no theme or undo step uses them.
+- `--only`, `--all` and `--panels`, and `delete` and `uninstall`, say what to use instead.
+- Files exported by 0.1 can be imported.

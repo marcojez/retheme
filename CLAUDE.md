@@ -1,7 +1,8 @@
 # retheme
 
 Python tool that switches, saves and restores KDE Plasma looks, with themes inspired by old
-systems and films. Start with README.md and docs/design.md; docs/plan.md says what is next.
+systems and films. Start with README.md, docs/layers.md (what a theme is, and the rules) and
+docs/design.md (how the code does it); docs/plan.md says what is next.
 
 - Branches, versions and releases: CONTRIBUTING.md. Merge, push or release only when asked.
 - Tests: `python3 -m pytest` (seconds). They run in a temporary home without a session bus.
@@ -16,5 +17,6 @@ systems and films. Start with README.md and docs/design.md; docs/plan.md says wh
   `theme.py`.
 - A new setting belongs in `parts.py` (which part it is in) and, for themes, in
   `build/package.py`; all themes must set the same keys.
-- Only files retheme wrote itself may be replaced or removed (`install.py`).
+- Changed what a built-in theme consists of? Run `tools/record_versions.py` last.
+- Only files retheme wrote itself may be replaced or removed (`store.py`, `placed.json`).
 - Fonts: one licence per file, credits in every one (docs/fonts.md).

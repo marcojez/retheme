@@ -106,6 +106,27 @@ def test_a_snapshot_becomes_a_theme(desktop, capsys):
     assert not migrate.kept().exists() and store.newest("old")
 
 
+def test_programs_that_01_left_alone_get_their_look_back(desktop):
+    kate = "KTextEditor Renderer"
+    (desktop / "katerc").write_text(f"[{kate}]\nText Font=Mine,12\n")
+    (desktop / "Code/User").mkdir(parents=True)
+    (desktop / "Code/User/settings.json").write_text('{\n    "workbench.colorTheme": "Mine"\n}\n')
+    KFile("[TabBox]\nLayoutName=mine\n").write(desktop / "kwinrc")
+    snapshot(paths.data().joinpath(*OLD), "old")
+    install.install(themes()["amiga"])
+    cli.main(["amiga"])
+
+    def now():
+        return (KFile.read(desktop / "katerc").get(kate, "Text Font"),
+                "Mine" in (desktop / "Code/User/settings.json").read_text(),
+                KFile.read(desktop / "kwinrc").get("TabBox", "LayoutName"))  # fmt: skip
+
+    assert now() == (None, False, "compact")
+    cli.main(["old"])
+    assert now() == ("Mine,12", True, "mine")
+    assert switch.changed(store.newest("old").only(["look.apps", "look.switcher"])) == {}
+
+
 def test_a_look_alone_leaves_the_rest(desktop):
     snapshot(paths.data().joinpath(*OLD), "old", parts={"look": {}})
     migrate.run()
