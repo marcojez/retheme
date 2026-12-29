@@ -1,18 +1,12 @@
 """Desktops, panels and menus, which share Plasma's layout file."""
 
-import xml.etree.ElementTree as ET
-
 import pytest
 
-from retheme import cli, install, layout, paths, store, switch
-from retheme.build import panels, start
+import packs
+from retheme import cli, layout, paths, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Content, Layer
 from retheme.parts import APPLETS
-from retheme.theme import themes
-
-THEMES = list(themes().values())
-each = pytest.mark.parametrize("t", THEMES, ids=lambda t: t.id)
 
 MINE = """\
 [ActionPlugins][0]
@@ -81,7 +75,7 @@ performed=a.js,b.js
 
 
 @pytest.fixture
-def desktop(home, complete, quick_wallpapers):
+def desktop(home, complete):
     folder = home / ".config"
     folder.mkdir()
     (folder / APPLETS).write_text(MINE)
@@ -111,7 +105,7 @@ def plugins(where, top):
 
 
 def test_a_theme_brings_its_panels_and_leaves_the_desktop(desktop):
-    install.install(themes()["win95"])
+    packs.install("win95")
     cli.main(["win95"])
     have = now()
     assert layout.panels(have) == ["Containments][701"]
@@ -133,7 +127,7 @@ def test_a_theme_brings_its_panels_and_leaves_the_desktop(desktop):
 
 def test_nothing_is_left_of_the_theme_before(desktop):
     for name in ("macintosh", "cde_grass", "win95"):
-        install.install(themes()[name])
+        packs.install(name)
     cli.main(["win95"])
     clean = now()
     cli.main(["macintosh"])
@@ -144,7 +138,7 @@ def test_nothing_is_left_of_the_theme_before(desktop):
 
 
 def test_own_panels_can_stay(desktop):
-    install.install(themes()["win95"])
+    packs.install("win95")
     cli.main(["win95:-panels,-menubar"])
     assert same(desktop)
     cli.main(["win95:-panels"])
@@ -156,7 +150,7 @@ def test_own_panels_can_stay(desktop):
 
 
 def test_panels_alone_leave_the_menus_where_they_are(desktop):
-    install.install(themes()["win95"])
+    packs.install("win95")
     cli.main(["win95:panels"])
     have = now()
     assert layout.menus(have) == layout.GLOBAL
@@ -164,7 +158,7 @@ def test_panels_alone_leave_the_menus_where_they_are(desktop):
 
 
 def test_saving_points_to_the_theme_for_what_it_brought(desktop):
-    v, _ = install.install(themes()["win95"])
+    v, _ = packs.install("win95")
     cli.main(["win95"])
     cli.main(["save", "mine"])
     mine = store.newest("mine")
@@ -176,39 +170,6 @@ def test_saving_points_to_the_theme_for_what_it_brought(desktop):
     cli.main(["save", "mine"])
     mine = store.newest("mine")
     assert not mine.parts["panels"].pointer and mine.parts["menubar"].pointer
-
-
-@each
-def test_built_in_panels(t):
-    settings = panels.settings(t)
-    have, views = settings[APPLETS], settings[layout.VIEWS]
-    tops = layout.panels(have)
-    assert tops and layout.menus(have) == panels.menus(t)
-    numbers = [n for g in have for n in layout._NUMBER.findall(g)[-1:] if "plugin" in have[g]]
-    assert len(set(numbers)) == len(numbers)
-    kinds = [p for top in tops for p in plugins(have, top)]
-    assert kinds.count("kicker") == kinds.count("systemtray") == 1
-    assert {"digitalclock", "analogclock"} & set(kinds)
-    assert {"taskmanager", "icontasks", "windowlist"} & set(kinds), "a way to every window"
-    for top in tops:
-        assert f"{layout.VIEW}][Panel {top.rpartition('[')[2]}" in views
-    picture = panels.build(t)
-    general = next(k for k in have.values() if "favoritesPortedToKAstats" in k)
-    assert bool(picture) == ("customButtonImage" in general) != ("icon" in general)
-    for name, text in picture.items():
-        assert general["customButtonImage"].endswith(f"/{t.asset}/{name}")
-        root = ET.fromstring(text)
-        w, h = (int(root.get(k)) / 4 for k in ("width", "height"))
-        assert root.get("viewBox") == f"0 0 {w:g} {h:g}" and max(w, h) <= 100
-        for e in root.iter():  # nothing sticks out
-            if e.tag.endswith("rect"):
-                x, y, *size = (float(e.get(k)) for k in ("x", "y", "width", "height"))
-                assert min(x, y) >= 0 and x + size[0] <= w and y + size[1] <= h, e.attrib
-
-
-def test_text_in_pixels():
-    assert start.pixels("]", "PRNumber3.ttf", 16) and all(
-        set(row) <= {"#", "."} for row in start.pixels("Start", "Retheme-W95FA-Bold.ttf", 16))  # fmt: skip
 
 
 # ------------------------------------------------------------------ menus

@@ -1,13 +1,13 @@
 # Working on retheme
 
 Bug reports and ideas are welcome as [issues](https://github.com/marcojez/retheme/issues). For
-changes, start with [how it works](docs/design.md); there are also notes on
-[adding a theme](docs/themes.md) and on [the fonts](docs/fonts.md), whose licences differ.
+changes, start with [how it works](docs/design.md). The default themes are in
+[another repository](https://github.com/marcojez/retheme-default-themes).
 
 ## Branches
 
 - **`main` always works.** Small fixes may go straight to it.
-- Anything larger gets a short-lived branch, named `fix/…`, `theme/…` or `feature/…`, and a pull
+- Anything larger gets a short-lived branch, named `fix/…` or `feature/…`, and a pull
   request to `main`. It is merged as one commit (*Squash and merge*), and the branch is deleted.
 - `main` is never force-pushed.
 - There is no `develop`: people install [releases](#releases), not `main`.
@@ -16,10 +16,9 @@ changes, start with [how it works](docs/design.md); there are also notes on
 
 - `python3 -m pytest` passes. GitHub runs it too, on every pull request and on `main`.
 - **If it changes how something looks, it was looked at**, in a session of its own and never on a
-  real desktop: `tools/nested.sh`, or `tools/previews.sh NAME`, which also makes the preview
-  picture. GitHub cannot do this.
-- If it changes a built-in theme's files or settings, run `tools/record_versions.py` last. It notes
-  the hash of each theme's new version; a test compares them.
+  real desktop: `tools/nested.sh`. GitHub cannot do this.
+- If it changes how versions are stored or hashed, the default themes must keep their hashes:
+  `tools/build.py --check` in their repository, with this one in `PYTHONPATH`.
 - If users will notice it, it has a line in [CHANGELOG.md](CHANGELOG.md), under `## Next` at the top.
 
 ## Versions
@@ -29,15 +28,15 @@ with every change.
 
 | | When | Example |
 |---|---|---|
-| 0.1.**1** | only fixes and small touch-ups | a blurry button |
-| 0.**2**.0 | a new theme or command, a new look for a theme, or anything that breaks something | taller title bars |
+| 0.1.**1** | only fixes and small touch-ups | a wrong message |
+| 0.**2**.0 | a new command or part, or anything that breaks something | themes from the web |
 | **1**.0.0 | from here on, nothing below breaks without a new first number | |
 
 These count as breaking:
 
 - a saved desktop or an exported file no longer loads
 - a command or option is renamed, removed or does something else
-- a theme is renamed or removed
+- a pack or an `index.json` that worked can no longer be installed
 
 Until 1.0 they may happen in a 0.**x**.0, and the changelog says so first.
 
@@ -45,8 +44,8 @@ Until 1.0 they may happen in a 0.**x**.0, and the changelog says so first.
 
 When there is something worth telling users; there is no schedule.
 
-1. On a branch: set the number in `src/retheme/__init__.py`, turn `## Next` in the changelog into it,
-   and run `tools/record_versions.py --release`. Merge that.
+1. On a branch: set the number in `src/retheme/__init__.py`, and turn `## Next` in the changelog into
+   it. Merge that.
 2. On an up-to-date `main`:
 
    ```sh

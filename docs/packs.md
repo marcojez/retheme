@@ -1,0 +1,130 @@
+# Theme packs
+
+How themes get from one computer to another, and from the web to yours. What a theme is, and how it is
+loaded, is in [layers.md](layers.md).
+
+## In short
+
+- retheme comes **without themes**. They are in **packs**: files with one theme or several, and the icons
+  and fonts these use.
+- `retheme install` gets packs by name, from an address or from a file. It never loads a theme.
+- Plain names mean the packs of [retheme-default-themes](https://github.com/marcojez/retheme-default-themes).
+- Every theme knows its **origin**: where it was installed from, or `snapshot` if you saved it.
+- Themes you installed are read-only. Save your changes under a name of your own.
+
+## Installing
+
+| Command | Does |
+|---|---|
+| `retheme install` | gets all default themes that are missing or have a newer version |
+| `retheme install macintosh` | that one; `macintosh@4c35` gets a certain version |
+| `retheme install https://example.org/cool.zip` | all themes in that pack |
+| `retheme install ./cool.tar.gz` | the same from a file |
+| `retheme update` | looks for newer versions of the themes you have, where each came from |
+
+- `import` is another name for `install`, as the counterpart of `export`.
+- Only `install` and `update` use the network, and only when you run them.
+- What is here already is not downloaded again, nor replaced. Icons and fonts that the system has are not
+  added.
+- `--name` gives a theme another name if there is one called the same from somewhere else.
+
+## Origins
+
+| Origin | Theme |
+|---|---|
+| `snapshot` | saved here |
+| `https://…/macintosh.tar.gz` | installed from that address |
+| `file:cool.tar.gz` | installed from a file; without its folder, which may say who you are |
+
+In the configuration, `origin` is a regular expression for all of it, like `themes`:
+
+```toml
+[[load]]
+origin = 'https://example\.org/.*'
+include = ["look.colors"]
+
+[[load]]
+origin = '.+:.+'             # everything you did not save yourself
+exclude = ["panels"]
+```
+
+The words of 0.2 keep working: `builtin` stands for the default themes, `imported` for those from anywhere
+else.
+
+The origin is where *you* got a theme, never what the pack claims. A theme that comes along because
+another depends on it has the origin of the pack it was in. It is not part of a version's hash, so the
+same theme from two places is one version, and saved themes keep what they depend on.
+
+## Trust
+
+A theme can contain programs: title bars and widgets in QML, KWin scripts, tools of Kate, a Konsole profile
+that starts something. It can also have
+parts that do more than change the look: keyboard shortcuts, settings of programs, files in your home
+folder (`extra`). So, for packs that are not from the default repository:
+
+- `install` lists the programs and such parts, and asks, or needs `--yes`. A pack without either is
+  installed without a question.
+- A plain `retheme cool` loads only `look`, `panels`, `menubar` and `desktop`, and says what it left out.
+  `retheme cool:all` or a rule in the configuration loads the rest.
+- An address without encryption (`http:`) gets a warning, as anyone on the way could change the pack.
+
+Only the *releases* of the default repository are trusted, not its whole address: GitHub also keeps files
+there that anyone can add, from forks and in issues.
+
+For all packs: every version's hash is checked against its content; a pack can only write to the folders
+for themes, icons and fonts, and never replaces a file that is there.
+
+## The pack file
+
+A `.tar.gz` or `.zip`:
+
+```
+retheme.json            what is in it
+themes/NAME/HASH/       the themes, and versions of others that they depend on
+assets/data/icons/…     icons, pointers and fonts, by portable name
+```
+
+`retheme.json`:
+
+| Field | |
+|---|---|
+| `format` | 3; packs with one theme are written as 2, which 0.2 can read |
+| `main` | the themes to install, as `NAME@HASH` |
+| `themes` | versions that come along because those depend on them |
+| `assets` | what to add to the home folder |
+| `elsewhere` | what they need from the system's packages, in words |
+
+- All of it may be one folder down, as in the archives GitHub makes of a repository. So a repository can
+  hold a pack, unpacked.
+- `retheme export a b --file pack.tar.gz` makes one. Links in icon themes are kept; many programs that make
+  `.zip` files drop them, so `.tar.gz` is better for icons.
+- Icons and fonts a pack brought are noted, and removed with the last theme that brought them.
+
+## The default repository
+
+Each release has one pack for each theme and an `index.json`:
+
+```
+https://github.com/marcojez/retheme-default-themes/releases/latest/download/macintosh.tar.gz
+https://github.com/marcojez/retheme-default-themes/releases/latest/download/index.json
+```
+
+GitHub makes `latest` point to the newest release. Its archives of tags (`archive/refs/tags/…`) would have
+the whole repository in them, not one theme.
+
+`index.json` lists for each theme its title, version, size and SHA-256, and where its older versions are.
+`retheme install` reads it to know what is new, `list` to show what there is. The setting `repository` in
+the configuration names another place with an `index.json`.
+
+- Releases are named by date. A theme that did not change has the same file in the next one.
+- GitHub builds and publishes the packs from the repository, not somebody's computer. Published files cannot
+  be changed later (immutable releases).
+- The programs that draw the themes are there, too. They use retheme for the format of themes and packs.
+
+## Coming from 0.2
+
+- Installed themes stay as they are, with the same hashes. Their origin becomes the default repository, so
+  `retheme update` finds newer versions.
+- `retheme install` works as before, but downloads instead of drawing. retheme no longer needs Pillow.
+- Rules with `origin = "builtin"` and files exported by 0.1 and 0.2 keep working.
+- `retheme remove --builtin` removes the default themes.

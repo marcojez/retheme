@@ -2,11 +2,11 @@ import json
 
 import pytest
 
-from retheme import cli, install, live, paths, store, switch
+import packs
+from retheme import cli, live, paths, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Change, Content, Layer, Wallpaper, capture, plan
 from retheme.parts import PARTS
-from retheme.theme import themes
 
 KDEGLOBALS = """\
 [Colors:View]
@@ -32,7 +32,7 @@ def short(name):
 
 
 @pytest.fixture
-def desktop(home, monkeypatch, quick_wallpapers):
+def desktop(home, monkeypatch):
     """A configured home; everything the themes need counts as installed."""
     config = home / ".config"
     (config / "kdedefaults").mkdir(parents=True)
@@ -50,7 +50,7 @@ def state(home):
 
 
 def test_theme_keeps_everything_else(desktop):
-    install.install(themes()["win95"])
+    packs.install("win95")
     cli.main(["win95"])
     f = KFile.read(desktop / ".config/kdeglobals")
     assert f.get("KDE", "SingleClick") == "false"
@@ -68,7 +68,7 @@ def test_theme_keeps_everything_else(desktop):
 def test_undo_restores_the_files(desktop):
     before = {k: KFile(v) for k, v in state(desktop).items()}
     for name in ("win95", "grid"):
-        install.install(themes()[name])
+        packs.install(name)
         cli.main([name])
     cli.main(["undo"])
     assert switch.current() == "win95"
@@ -88,7 +88,7 @@ def test_undo_restores_the_files(desktop):
 def test_undo_without_a_global_theme_marker(desktop):
     marker = desktop / ".config/kdedefaults/package"
     marker.unlink()
-    install.install(themes()["win95"])
+    packs.install("win95")
     cli.main(["win95"])
     assert marker.exists()
     cli.main(["undo"])
@@ -107,7 +107,7 @@ def test_snapshot_removes_leftovers(desktop):
 
 
 def test_dry_run_changes_nothing(desktop, capsys):
-    install.install(themes()["win95"])
+    packs.install("win95")
     before = state(desktop)
     cli.main(["load", "--dry-run", "win95"])
     assert "settings would change" in capsys.readouterr().out
@@ -116,7 +116,7 @@ def test_dry_run_changes_nothing(desktop, capsys):
 
 
 def test_missing_parts_stop_the_load(desktop, monkeypatch):
-    install.install(themes()["win95"])
+    packs.install("win95")
     monkeypatch.setattr(store, "missing", lambda layer, have=None: [
         store.Trouble("error", "look.icons", "icon theme “We10X” is not installed")])  # fmt: skip
     before = state(desktop)
@@ -127,7 +127,7 @@ def test_missing_parts_stop_the_load(desktop, monkeypatch):
 
 
 def test_a_setting_that_does_not_stick_is_an_error(desktop, monkeypatch):
-    install.install(themes()["win95"])
+    packs.install("win95")
 
     def meddle(s, changes, restart, reread):
         (desktop / ".config/plasmarc").write_text("[Theme]\nname=default\n")
@@ -141,7 +141,7 @@ def test_a_setting_that_does_not_stick_is_an_error(desktop, monkeypatch):
 
 def test_accent_from_wallpaper_is_off_while_switching(desktop, monkeypatch):
     """Plasma would recolour the look from whichever wallpaper is up at that moment."""
-    install.install(themes()["win95"])
+    packs.install("win95")
     seen = []
     globals_ = desktop / ".config/kdeglobals"
 
@@ -158,7 +158,7 @@ def test_accent_from_wallpaper_is_off_while_switching(desktop, monkeypatch):
 
 
 def test_old_undo_states_are_dropped(desktop):
-    install.install(themes()["win95"])
+    packs.install("win95")
     for _ in range(switch.KEEP_UNDO + 3):
         cli.main(["win95"])
     assert len(switch.undo_entries()) == switch.KEEP_UNDO
@@ -189,7 +189,7 @@ def test_wallpaper_pictures_are_copied(desktop):
     assert store.newest("x").hash != v.hash, "a picture is part of the version"
 
 
-@pytest.mark.parametrize("name", ["win95", "../x", "undo", ".hidden", "", "a@b"])
+@pytest.mark.parametrize("name", ["../x", "undo", ".hidden", "", "a@b"])
 def test_bad_snapshot_names(desktop, name):
     with pytest.raises(SystemExit):
         cli.main(["save", name])
@@ -214,7 +214,7 @@ def test_only_the_current_theme_has_a_variant_for_dolphin(desktop):
     file = desktop / ".config/Kvantum/kvantum.kvconfig"
     before = file.read_text() if file.exists() else None
     for name in ("win95", "apple2"):
-        install.install(themes()[name])
+        packs.install(name)
         cli.main([name])
         assert KFile.read(file).items("Applications") == {
             f"Retheme-{name}-{short(name)}-dolphin": "dolphin"}  # fmt: skip
@@ -247,7 +247,7 @@ def test_open_terminals_follow_unless_the_user_chose_their_profile(desktop, monk
     tabs = [FakeTerminal("House"), FakeTerminal("Mine"), FakeTerminal("Windows 95-inspired")]
     monkeypatch.setattr(live, "terminals", lambda: tabs)
     for name in ("win95", "apple2"):
-        install.install(themes()[name])
+        packs.install(name)
     file = desktop / ".config/konsolerc"
 
     def change(old, new):
@@ -297,7 +297,7 @@ def test_konsole_reports_an_error_for_a_profile_it_did_set(monkeypatch):
 
 
 def test_the_last_accent_colour_is_only_a_note(desktop):
-    install.install(themes()["win95"])
+    packs.install("win95")
     cli.main(["win95"])
     v = store.newest("win95")
     f = KFile.read(paths.config() / "kdeglobals")

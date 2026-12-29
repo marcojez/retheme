@@ -6,9 +6,9 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from retheme import config, store
+from retheme import config, source, store
 from retheme.layers import Layer, stack
-from retheme.parts import UnknownPart, expand
+from retheme.parts import UnknownPart, expand, phrase
 
 NAME = re.compile(r"\w[\w .+-]*")
 
@@ -27,6 +27,7 @@ class Chosen:
     left_out: list[str] = field(default_factory=list)
     rules: list[config.Choice] = field(default_factory=list)
     trouble: list[store.Trouble] = field(default_factory=list)
+    foreign: bool = False  # from elsewhere, so that only the usual parts load by themselves
 
 
 def split(text: str) -> tuple[str, str | None, str | None]:
@@ -58,9 +59,7 @@ def pick(text: str, available: Iterable[str]) -> list[str]:
 
 
 def find(name: str, version: str | None = None) -> Layer:
-    from retheme.theme import themes
-
-    if name in themes() and not store.newest(name):
+    if name in source.known() and not store.newest(name):
         raise ChoiceError(f"{name} is not installed; run: retheme install {name}")
     try:
         return store.find(name, version)
@@ -74,14 +73,16 @@ def choose(text: str, settings: config.Config) -> Chosen:
     layer = find(name, version)
     left_out: list[str] = []
     rules: list[config.Choice] = []
+    foreign = False
     if parts is not None:
         wanted = only(name, parts, layer.parts)
     else:
         wanted = settings.chosen("load", name, layer.origin, layer.parts)
         left_out = [p for p in layer.parts if p not in wanted]
         rules = settings.matching("load", name, layer.origin)
+        foreign = not settings.trusts(layer.origin)
     full, trouble = store.follow(layer.only(wanted))
-    return Chosen(text, full, parts is not None, left_out, rules, trouble)
+    return Chosen(text, full, parts is not None, left_out, rules, trouble, foreign)
 
 
 def only(name: str, parts: str, available: Iterable[str]) -> list[str]:
@@ -107,6 +108,10 @@ def merge(texts: Iterable[str], settings: config.Config) -> tuple[Layer, list[Ch
     chosen = asked + [c for c in always if c.layer.parts]
     merged = stack([c.layer for c in chosen], [c.text for c in chosen])
     if not merged.parts:
+        for c in chosen:
+            if c.foreign and c.left_out:
+                raise ChoiceError(f"{c.text} is from elsewhere and only has parts that change more than "
+                                  f"the look ({phrase(c.left_out)}); to load them: retheme {c.text}:all")  # fmt: skip
         raise ChoiceError(f"nothing is left of {' '.join(c.text for c in asked)} to load")
     return merged, chosen
 

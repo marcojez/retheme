@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from retheme import cli, config, install, migrate, paths, personal, store, switch
+import packs
+from retheme import cli, config, migrate, paths, personal, source, store, switch
 from retheme.kconfig import KFile
 from retheme.parts import APPLETS, within
-from retheme.theme import themes
 
 LAYOUT = """\
 [Containments][2]
@@ -22,7 +22,7 @@ launchers=applications:one.desktop
 
 
 @pytest.fixture
-def desktop(home, complete, quick_wallpapers):
+def desktop(home, complete):
     folder = home / ".config"
     folder.mkdir()
     (folder / APPLETS).write_text(LAYOUT)
@@ -51,22 +51,22 @@ def snapshot(folder, name, **over):
 
 def built_in(name):
     """A theme as 0.1 installed it: no version in the names."""
-    t = themes()[name]
+    t = packs.theme(name)
     files = {paths.place(n.replace("-@VERSION@", "")): c.replace(b"-@VERSION@", b"")
-             for n, c in install.files(t).items()}  # fmt: skip
+             for n, c in packs.files(name).items()}  # fmt: skip
     for path, content in files.items():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
     settings = {}
-    for content in install.manifest(t).parts.values():
+    for content in t.parts.values():
         for f, groups in content.settings.items():
             for g, keys in groups.items():
                 settings.setdefault(f, {}).setdefault(g, {}).update(keys)
     plain = json.loads(json.dumps({
-        "format": 1, "name": name, "kind": "theme", "title": t.name, "complete": False,
-        "package": t.package, "parts": {"look": settings}, "files": {}, "wallpapers": [
+        "format": 1, "name": name, "kind": "theme", "title": t.title, "complete": False,
+        "package": t.parts["look.colors"].package, "parts": {"look": settings}, "files": {}, "wallpapers": [
             {"screen": 0, "plugin": "org.kde.image", "copy": None,
-             "config": {"Image": f"file://{paths.data()}/wallpapers/{t.asset}/"}}],
+             "config": {"Image": f"file://{paths.data()}/wallpapers/Retheme-{name}-@VERSION@/"}}],
     }).replace("-@VERSION@", ""))  # fmt: skip
     folder = paths.themes() / name
     folder.mkdir(parents=True)
@@ -113,7 +113,7 @@ def test_programs_that_01_left_alone_get_their_look_back(desktop):
     (desktop / "Code/User/settings.json").write_text('{\n    "workbench.colorTheme": "Mine"\n}\n')
     KFile("[TabBox]\nLayoutName=mine\n").write(desktop / "kwinrc")
     snapshot(paths.data().joinpath(*OLD), "old")
-    install.install(themes()["amiga"])
+    packs.install("amiga")
     cli.main(["amiga"])
 
     def now():
@@ -149,10 +149,10 @@ def test_installed_themes_and_what_uses_them(desktop, home):
     paths.state().joinpath("current").write_text("amiga\n")
     migrate.run()
     old = store.newest("amiga")
-    assert old.origin == "builtin" and store.damage(old) == [] and switch.current() == "amiga"
+    assert old.origin == source.standard("amiga") and store.damage(old) == [] and switch.current() == "amiga"
     assert old.ref in store.links(store.newest("mine"))
     assert store.follow(store.newest("mine"))[1] == []
-    new, made = install.install(themes()["amiga"])
+    new, made = packs.install("amiga")
     store.tidy()
     assert made and store.newest("amiga").hash == new.hash
     scheme = home / ".local/share/color-schemes/RethemeAmiga.colors"

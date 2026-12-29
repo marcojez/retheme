@@ -4,14 +4,14 @@ import json
 
 import pytest
 
-from retheme import choose, cli, compare, config, install, paths, store, switch
+import packs
+from retheme import choose, cli, compare, config, paths, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Content, Layer, Ref
-from retheme.theme import themes
 
 
 @pytest.fixture
-def desktop(home, complete, quick_wallpapers):
+def desktop(home, complete):
     folder = home / ".config"
     folder.mkdir()
     (folder / "kdeglobals").write_text("[Icons]\nTheme=mine\n\n[General]\nfont=Mine,10\n")
@@ -84,7 +84,7 @@ def test_a_version_can_go_on_top_always(desktop):
 
 
 def test_damage_is_found(desktop, capsys):
-    v, _ = install.install(themes()["grid"])
+    v, _ = packs.install("grid")
     assert store.damage(v) == []
     scheme = next((v.folder / "kde/data/color-schemes").iterdir())
     scheme.write_text("x")
@@ -158,7 +158,7 @@ def test_removing_what_is_needed(mine, capsys):
     capsys.readouterr()
     with pytest.raises(SystemExit):
         cli.main(["check", "mine"])
-    assert "import it, or remove what needs it" in capsys.readouterr().out
+    assert "install it again, or remove what needs it" in capsys.readouterr().out
     cli.main(["remove", "mine", "--force"])
     assert store.names() == []
 
@@ -184,8 +184,7 @@ def test_a_newer_version_stands_in(mine, capsys):
 
 
 def test_undo_steps_need_their_versions(desktop, home):
-    t = themes()["win95"]
-    old, _ = install.install(t)
+    old, _ = packs.install("win95")
     cli.main(["win95"])
     theme("a", icons="1", font="A,10")
     cli.main(["a"])
@@ -222,7 +221,7 @@ def test_cleaning_up(desktop, capsys, monkeypatch):
 
 def test_files_a_setting_names_are_a_dependency(desktop):
     """Not only whole parts: the user's own font settings with a font of a retheme theme."""
-    amiga, _ = install.install(themes()["amiga"])
+    amiga, _ = packs.install("amiga")
     cli.main(["amiga"])
     f = KFile.read(paths.config() / "kvantum.kvconfig")
     f = KFile.read(paths.config() / "kdeglobals")
@@ -232,13 +231,16 @@ def test_files_a_setting_names_are_a_dependency(desktop):
     v = store.newest("mine")
     assert not v.parts["look.colors"].pointer and v.parts["look.colors"].uses == [str(amiga.ref)]
     newer = Layer("amiga", amiga.parts, "builtin", "x", assets=dict(list(amiga.assets.items())[:-1]))
-    whole = store.renamed(v.parts["look.colors"], Layer("amiga", {}, assets={"x": ""}, hash="f" * 64))
+    names = {"data/color-schemes/RethemeAmiga-@VERSION@.colors": "",
+             "data/plasma/look-and-feel/org.retheme.amiga-@VERSION@/metadata.json": ""}  # fmt: skip
+    whole = store.renamed(v.parts["look.colors"], Layer("amiga", {}, assets=names, hash="f" * 64))
     assert whole.settings["kdeglobals"]["General"]["ColorScheme"] == "RethemeAmiga-fffffff"
     assert whole.package == "org.retheme.amiga-fffffff" and newer.assets
 
 
 def test_names_of_themes_that_begin_the_same():
-    new = Layer("apple2", {}, assets={"x": ""}, hash="f" * 64)
+    names = ("Retheme-apple2", "RethemeApple2", "org.retheme.apple2")
+    new = Layer("apple2", {}, assets={f"data/x/{n}-@VERSION@": "" for n in names}, hash="f" * 64)
     old = Content({"x": {"y": {"a": "Retheme-apple2_amber", "b": "Retheme-apple2-1234567-dolphin",
                                "c": "RethemeApple2Amber", "d": "Retheme-apple2.profile"}}})  # fmt: skip
     assert store.renamed(old, new).settings["x"]["y"] == {
@@ -279,10 +281,8 @@ def test_versions_deps_and_diff(mine, capsys):
 
 
 def test_a_new_build_differs_only_in_what_changed(desktop, monkeypatch):
-    t = themes()["win95"]
-    old, _ = install.install(t)
-    monkeypatch.setattr(install.konsole, "profile", lambda t: "[General]\nName=New\n")
-    new, _ = install.install(t)
+    old, _ = packs.install("win95")
+    new, _ = packs.install("win95", packs.NEW_PROFILE)
     found = compare.differences(store.follow(old)[0], store.follow(new)[0])
     assert {p: [c.key for c in cs] for p, cs in found.items()} == {
         "look.apps.konsole": ["data/konsole/Retheme-win95.profile"]}  # fmt: skip
@@ -308,10 +308,10 @@ def test_old_commands_say_what_to_use():
     assert choose.split("a@-1:look") == ("a", "-1", "look") and Ref.parse("a").hash == ""
 
 
-def test_a_wallpaper_of_a_version_that_is_not_in_place_is_not_missing(home, quick_wallpapers):
+def test_a_wallpaper_of_a_version_that_is_not_in_place_is_not_missing(home):
     from retheme.layers import Wallpaper
 
-    install.install(themes()["amiga"])
+    packs.install("amiga")
     v = store.newest("amiga")
     picture = paths.data() / "wallpapers" / f"Retheme-amiga-{v.hash[:7]}"
     step = Layer("undo", {"look.wallpaper": Content(wallpapers=[

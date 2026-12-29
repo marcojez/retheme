@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/gallery.md"><img alt="One desktop cut into eight slices, each in a different theme" src="docs/images/banner.png"></a>
+  <a href="https://github.com/marcojez/retheme-default-themes#readme"><img alt="One desktop cut into eight slices, each in a different theme" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/docs/images/banner.png"></a>
 </p>
 
 <p align="center">
@@ -39,34 +39,37 @@
 - ↩️ **Takes it back:** `retheme undo` returns to what you had, up to ten steps.
 - 💾 **Saves your own:** your desktop becomes a theme like the others, and keeps its older versions.
 - 🧩 **Mixes:** put themes on top of each other, or take just the icons from one.
-- 📦 **Packs it to go:** export a theme to one file, with all it needs, for another computer.
+- 📦 **Shares:** pack themes into one file with all they need, and install such packs from the web.
 - 📌 **Leaves what's yours alone:** the programs you pinned, your shortcuts and your window rules stay.
 
 <p align="center">
-  <img alt="Typing retheme macintosh, amiga, c64, win95, lcars and grid, then undo; the desktop follows each time" src="docs/images/switching.gif">
+  <img alt="Typing retheme macintosh, amiga, c64, win95, lcars and grid, then undo; the desktop follows each time" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/docs/images/switching.gif">
 </p>
 
 ## Themes
 
+They live in a repository of their own, [retheme-default-themes](https://github.com/marcojez/retheme-default-themes), and
+`retheme install` fetches them. You can also install [themes that others made](#themes-from-elsewhere).
+
 <table>
   <tr>
-    <td align="center" width="33%"><img alt="Starship console" src="src/retheme/data/previews/lcars.png"><br><code>retheme lcars</code></td>
-    <td align="center" width="33%"><img alt="Workbench 1.3-inspired" src="src/retheme/data/previews/amiga.png"><br><code>retheme amiga</code></td>
-    <td align="center" width="33%"><img alt="Windows XP-inspired" src="src/retheme/data/previews/winxp.png"><br><code>retheme winxp</code></td>
+    <td align="center" width="33%"><img alt="Starship console" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/lcars.png"><br><code>retheme lcars</code></td>
+    <td align="center" width="33%"><img alt="Workbench 1.3-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/amiga.png"><br><code>retheme amiga</code></td>
+    <td align="center" width="33%"><img alt="Windows XP-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/winxp.png"><br><code>retheme winxp</code></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img alt="Grid" src="src/retheme/data/previews/grid.png"><br><code>retheme grid</code></td>
-    <td align="center" width="33%"><img alt="System 7-inspired" src="src/retheme/data/previews/macintosh.png"><br><code>retheme macintosh</code></td>
-    <td align="center" width="33%"><img alt="Commodore 64-inspired" src="src/retheme/data/previews/c64.png"><br><code>retheme c64</code></td>
+    <td align="center" width="33%"><img alt="Grid" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/grid.png"><br><code>retheme grid</code></td>
+    <td align="center" width="33%"><img alt="System 7-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/macintosh.png"><br><code>retheme macintosh</code></td>
+    <td align="center" width="33%"><img alt="Commodore 64-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/c64.png"><br><code>retheme c64</code></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><img alt="ZX Spectrum-inspired" src="src/retheme/data/previews/zx_spectrum.png"><br><code>retheme zx_spectrum</code></td>
-    <td align="center" width="33%"><img alt="Norton Commander-inspired" src="src/retheme/data/previews/norton.png"><br><code>retheme norton</code></td>
-    <td align="center" width="33%"><img alt="CDE Savannah-inspired" src="src/retheme/data/previews/cde_savannah.png"><br><code>retheme cde_savannah</code></td>
+    <td align="center" width="33%"><img alt="ZX Spectrum-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/zx_spectrum.png"><br><code>retheme zx_spectrum</code></td>
+    <td align="center" width="33%"><img alt="Norton Commander-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/norton.png"><br><code>retheme norton</code></td>
+    <td align="center" width="33%"><img alt="CDE Savannah-inspired" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/src/default_themes/data/previews/cde_savannah.png"><br><code>retheme cde_savannah</code></td>
   </tr>
 </table>
 
-**[See all 29 in the gallery →](docs/gallery.md)**
+**[See all 29 in the gallery →](https://github.com/marcojez/retheme-default-themes/blob/main/docs/gallery.md)**
 
 <details>
 <summary>All theme names</summary>
@@ -95,8 +98,10 @@ Elsewhere, look for a package called `kvantum`. Then:
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
-retheme install     # builds the themes, but does not switch to any
+retheme install     # downloads all themes (60 MB), but does not switch to any
 ```
+
+For just one or two, name them: `retheme install c64 amiga`. Icons and fonts they need come along.
 
 If the terminal answers `retheme: command not found`, run `pipx ensurepath`, open a new terminal and
 carry on with `retheme install`.
@@ -107,30 +112,12 @@ carry on with `retheme install`.
 retheme c64
 ```
 
-**To update**, fetch the latest version and build the themes again, then load yours once more.
-[What's new?](CHANGELOG.md)
+**To update** the program and the themes ([what's new?](CHANGELOG.md)):
 
 ```sh
 pipx upgrade retheme
-retheme install
+retheme update      # says which themes to load again
 ```
-
-<details>
-<summary><b>Some themes need an icon set or font that isn't included</b></summary>
-
-If something is missing, retheme names it and changes nothing.
-
-| For | You also need |
-|---|---|
-| `win31` `win95` `winxp` `winvista` `win7` | the [We10X](https://github.com/yeyushengfan258/We10X-icon-theme) icons, and the *KDE Classic* pointer (Debian, Ubuntu: `kde-style-oxygen-qt6`) |
-| `grid` `digital_rain` `lcars` `winvista` `win7` | the *IosevkaTerm* font from [Nerd Fonts](https://www.nerdfonts.com/font-downloads) |
-| `ibm3270` | the [IBM 3270](https://github.com/rbanffy/3270font) font (Debian, Ubuntu: `fonts-3270`) |
-| `beos` `winxp` and all `cde_…` | the *DejaVu* fonts, which most systems have |
-
-The other themes only need Plasma's own Breeze icons. In a hurry? `retheme win95 --force` switches
-anyway, with whatever is there.
-
-</details>
 
 ## Use
 
@@ -191,8 +178,8 @@ retheme win95 topmenu             # …to put on top of others
 ### Make it yours
 
 `~/.config/retheme/config.toml` says what a plain `retheme NAME` or `retheme save NAME` does. It's there
-after the first `retheme install`, with every setting explained. For example, to keep your own panels,
-and one of your themes on top of everything:
+after the first `retheme install`, with every setting explained. For example, to keep your own panels
+with the default themes, and one of your themes on top of everything:
 
 ```toml
 always = ["myfonts"]
@@ -204,7 +191,7 @@ exclude = ["panels", "menubar"]
 
 ### Older versions, and what needs what
 
-Saving under the same name again makes a new version, and so does an update of retheme. The older ones
+Saving under the same name again makes a new version, and `retheme update` fetches new ones. The older ones
 stay, and you can use any of them:
 
 ```sh
@@ -237,10 +224,30 @@ retheme mine
 The file includes the themes that `mine` builds on, and the icons, fonts and wallpaper it uses from your
 home folder. What came with your system is only listed. Importing adds what isn't there yet.
 
+### Themes from elsewhere
+
+`install` and `import` are the same command. Both take names, files and addresses:
+
+```sh
+retheme install https://example.org/cool_themes.zip
+```
+
+To publish your own, put one or more into a pack, and that on any web server or GitHub release:
+
+```sh
+retheme export mine other --file cool_themes.tar.gz
+```
+
+- **Themes from elsewhere load only `look`, `panels`, `menubar` and `desktop`** by themselves. What else is
+  in them, such as shortcuts, needs `retheme cool:all` or a rule for their `origin` in the configuration.
+- **Themes you installed can't be changed.** Save your version under a name of your own; it refers to
+  theirs.
+- `retheme update` looks at the same address again. [How packs work](docs/packs.md)
+
 > [!WARNING]
-> Only import files from people you trust: themes and panel widgets can contain programs. Before
-> you share one of yours, remember that `widgets`, `launchers`, `apps` and `extra` hold personal
-> settings. They are only in it if you asked for them when saving.
+> Only install files from people you trust: themes and panel widgets can contain programs. retheme lists
+> those and asks first. Before you share one of yours, remember that `widgets`, `launchers`, `apps` and
+> `extra` hold personal settings. They are only in it if you asked for them when saving.
 
 ## Good to know
 
@@ -281,11 +288,12 @@ home folder. What came with your system is only listed. Importing adds what isn'
 | The configuration | `~/.config/retheme/config.toml` |
 | Undo steps (the last 10) | `~/.local/state/retheme` |
 | Copies for KDE of the themes' files | the usual KDE folders, named `Retheme-*` or `org.retheme.*` |
+| Icons and fonts that came with themes | `~/.local/share/icons` and `fonts`; they go with the last theme that brought them |
 
 Load a look of your own first, then:
 
 ```sh
-retheme remove --builtin  # removes retheme's own themes; those you saved stay
+retheme remove --builtin  # removes the default themes; those you saved stay
 pipx uninstall retheme
 ```
 
@@ -294,41 +302,26 @@ pipx uninstall retheme
 <details>
 <summary>Looking inside, or changing something</summary>
 
-- [How it works](docs/design.md), [adding a theme](docs/themes.md) and [the fonts](docs/fonts.md)
+- [How it works](docs/design.md), [what a theme is](docs/layers.md) and [packs](docs/packs.md)
+- [Changing or adding a default theme](https://github.com/marcojez/retheme-default-themes/blob/main/docs/themes.md)
 - [How changes and releases are made](CONTRIBUTING.md)
 - `git clone https://github.com/marcojez/retheme.git`, then `pipx install --editable .` in that folder,
   runs it straight from there.
 - `pip install -e '.[dev]'` in a virtual environment, then `python3 -m pytest`, runs the tests. They
   never touch your desktop.
-- The fonts are ready to use. To change one, edit and run `tools/build_fonts.py`; its sources are in
-  [`tools/fonts`](tools/fonts/README.md).
 
 </details>
 
 ## Licence and sharing
 
-**The code, the themes and their wallpapers are [MIT](LICENSE):** use, change, share or sell them, as
-long as you keep the licence notice. **The fonts belong to their authors** and keep their own
-licences:
+**The program is [MIT](LICENSE):** use, change, share or sell it, as long as you keep the licence notice.
 
-| Fonts | Licence | Share | Change | Sell |
-|---|---|:---:|:---:|:---:|
-| W95FA, Topaz, C64, ZX81, Antonio, VT323, Sans | [OFL 1.1](src/retheme/data/fonts/LICENSE-OFL-1.1.txt) | ✅ | ✅ under the same licence | only together with software |
-| VGA | [CC BY-SA 4.0](src/retheme/data/fonts/LICENSE-CC-BY-SA-4.0.txt) | ✅ | ✅ under the same licence | ✅ |
-| Atari, Go | BSD 3-clause ([1](src/retheme/data/fonts/LICENSE-Atarist.txt), [2](src/retheme/data/fonts/LICENSE-Go-fonts.txt)) | ✅ | ✅ | ✅ |
-| Spectrum, Chicago | public domain ([1](src/retheme/data/fonts/LICENSE-Unlicense.txt), [2](src/retheme/data/fonts/LICENSE-ChicagoFLF.txt)) | ✅ | ✅ | ✅ |
-| **PR Number 3** | [Kreative Free Use](src/retheme/data/fonts/LICENSE-Kreative-FreeUse.txt) | ✅ free of charge | ❌ | ❌ |
+**The themes have licences of their own.** The default ones are MIT too, but the fonts and icons in them
+belong to their authors; [the list](https://github.com/marcojez/retheme-default-themes#licences-and-sharing) says what you
+may do with each. One font may not be sold or changed.
 
-In practice:
-
-- **Passing all of this on for free?** Go ahead. Just leave the licence and credit files where they are.
-- **Taking a single font?** Take its licence and [credits](src/retheme/data/fonts/README.md) along.
-- **Selling something made from this?** Take out `PRNumber3.ttf` first, from `src/retheme/data/fonts`
-  and `tools/fonts`. The two Apple II themes and the ZX81 theme's terminal use it.
-- **Sharing a file made with `retheme export`?** It can contain icons, fonts and pictures from your own
-  computer, and their licences apply.
-
-This is a summary; the licence texts are what counts.
+**Sharing a file made with `retheme export`?** It can contain icons, fonts and pictures from your own
+computer, and their licences apply.
 
 **Not affiliated.** This project has no connection with, or endorsement from, the companies, films or
 series that inspired the themes. Their names are trademarks of their owners and are only used to say

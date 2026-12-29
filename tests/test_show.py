@@ -4,22 +4,22 @@ import json
 
 import pytest
 
-from retheme import assets, cli, config, install, show, store
+import packs
+from retheme import assets, cli, config, show, store
 from retheme.kconfig import KFile
 from retheme.layers import capture
 from retheme.parts import APPLETS, GROUPS, PARTS
-from retheme.theme import themes
 
 
 @pytest.fixture
-def desktop(home, monkeypatch, quick_wallpapers):
+def desktop(home, monkeypatch):
     folder = home / ".config"
     folder.mkdir()
     (folder / "kdeglobals").write_text("[General]\nColorScheme=Mine\nfont=Gone Sans,10,-1\n")
     (folder / APPLETS).write_text("[Containments][2]\nlocation=4\nplugin=org.kde.panel\n\n"
                                   "[Containments][2][Applets][3]\nplugin=org.kde.plasma.icon\n")  # fmt: skip
     monkeypatch.setattr(assets, "font_files", dict)
-    install.install(themes()["win95"])
+    packs.install("win95")
     return folder
 
 
@@ -39,13 +39,6 @@ def test_everything_can_be_shown(desktop, capsys):
     assert "\x1b" not in text, "no colours in a pipe"
 
 
-def test_themes_that_are_not_installed_can_be_shown(desktop, capsys):
-    text = out(capsys, "show", "amiga")
-    assert "not installed: retheme install amiga" in text and "✗" not in text
-    with pytest.raises(SystemExit, match="no theme called nothing"):
-        cli.main(["show", "nothing"])
-
-
 def test_list(desktop, capsys):
     cli.main(["save", "mine"])
     cli.main(["load", "--force", "win95:colors"])
@@ -56,7 +49,7 @@ def test_list(desktop, capsys):
     assert "*" in line
     assert "+" in next(x for x in text.splitlines() if " mine " in x)
     data = json.loads(out(capsys, "list", "--json"))
-    assert len(data) == len(themes()) + 1
+    assert len(data) == 2
     assert next(x for x in data if x["name"] == "win95")["in_use"] == ["look.colors"]
 
 
@@ -110,18 +103,11 @@ def test_config_shows_what_its_rules_do(desktop, capsys):
 
 
 def test_colours_only_in_a_terminal(desktop, monkeypatch):
-    layer = install.manifest(themes()["amiga"])
+    layer = packs.theme("amiga")
     assert show.strip(layer).plain == "██" * 6
     monkeypatch.setenv("NO_COLOR", "1")
     assert show.console(force_terminal=True).color_system is None or show.console(
         force_terminal=True).no_color  # fmt: skip
-
-
-def test_words_for_every_part_of_every_theme():
-    for t in themes().values():
-        layer = install.manifest(t)
-        assert all(show.words(layer, p) for p in layer.parts), t.id
-        assert "gap" not in show.words(layer, "look.titlebars.buttons"), t.id
 
 
 def test_a_missing_library_is_explained(home, monkeypatch):

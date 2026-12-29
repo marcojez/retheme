@@ -5,7 +5,8 @@ What a theme is, and the rules for loading, saving, versions and exchange. How t
 
 ## In short
 
-- There are only **themes**. Each says where it came from: `builtin`, `snapshot` or `imported`.
+- There are only **themes**. Each says where it came from: `snapshot`, or the address or file it was
+  [installed from](packs.md).
 - A theme is a table of **parts** (`look.icons`, `menubar`, …). Loading it leaves the parts it does not
   have as they are.
 - Themes are **layered**: `retheme macintosh topmenu win95:look.icons`. For each part, the last
@@ -63,7 +64,7 @@ Only the ends of the tree have content; the others are names for a group.
 - **A part is replaced whole.** Settings a theme's part does not mention are removed, so nothing is
   left over from the theme before. This replaces `complete`, which is for a whole snapshot.
 - What should survive a change of theme needs a part of its own. That is why the pointer's size,
-  which built-in themes leave alone today, is not in the same part as its theme.
+  which the default themes leave alone, is not in the same part as its theme.
 - Values in `kdedefaults` belong to the part they are the default for. The Global Theme that Plasma
   shows is that of the theme `look.colors` came from.
 - A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
@@ -72,7 +73,7 @@ Only the ends of the tree have content; the others are names for a group.
 ## Launchers and personal settings
 
 Which programs someone pins says nothing about a theme. So `launchers` and `widgets` are parts that
-built-in themes never have and that `save` leaves out unless asked. Like any part a theme does not
+the default themes never have and that `save` leaves out unless asked. Like any part a theme does not
 have, they stay as they are.
 
 Plasma keeps most of them inside the panel layout, though: `launchers` of the task managers,
@@ -161,8 +162,8 @@ retheme save topmenu:menubar        # a partial theme, to put on top of others
 A part that is still as a loaded theme set it is stored as a pointer to that theme's version, any
 other with its content. So a saved theme takes little space, and what it depends on is known.
 
-Built-in themes are read-only: their names cannot be saved to. Saving over any other theme makes a
-new version and needs no `--force`.
+Themes you installed are read-only: their names cannot be saved to. Saving over any other theme makes
+a new version and needs no `--force`.
 
 ## Versions
 
@@ -181,10 +182,9 @@ name, title and date are not in it.
 - A new name also makes KWin and Kvantum read the files again. Loading another theme and then the
   updated one is no longer needed.
 
-**Built-in themes.** retheme can only build the version it was made for; older ones are kept as built
-files, about 1 MB each (31 MB for all 29). Their hashes are recorded in the repository, for every
-release (`data/versions.json`, by `tools/record_versions.py`). A test fails if what is built has
-another hash. The record also tells whether an imported file that claims to be a built-in theme is one.
+**Installed themes.** `retheme update` adds the newer version next to the one you have, which stays
+until `retheme clean`. The default repository keeps all versions it published, so `retheme install
+amiga@7c05` gets an older one again.
 
 ## Dependencies
 
@@ -292,11 +292,10 @@ On import, every hash is checked against the content. Then, for each theme in th
 To tell the last two apart, a theme gets a random number when it is first saved, and keeps it in every
 version and export.
 
-Built-in themes have a fixed one, `retheme`. An imported version of one keeps its place below the one
-that this retheme built, so that a plain `amiga` stays what it was.
+The default themes have a fixed one, `retheme`. A version of one that comes from elsewhere takes its
+place below the one you have, so that a plain `amiga` stays what it was.
 
-Themes can contain programs (QML title bars, panel widgets, Kate's tools), so the warning to import
-only from people one trusts stays.
+Installing from the web, and what is different for themes by others, is in [packs.md](packs.md).
 
 ## Menu bar
 
@@ -307,8 +306,7 @@ Plasma has no setting for this: the menu is at the top if a panel has the *Globa
 - Nothing else in the panels changes, and undo puts everything back where it was.
 
 `macintosh`, `amiga`, `atari_st` and the DOS themes get the global one, as the originals had; the other
-built-in themes get menus in windows. All built-in themes have the same parts, so none leaves traces in
-the next. Programs that do not support a global menu keep their own.
+default themes get menus in windows. All of them have the same parts, so none leaves traces in the next. Programs that do not support a global menu keep their own.
 
 ## Programs
 
@@ -323,9 +321,9 @@ Each program needs code of its own to read, write and tell it about changes.
   directly, for one of its own themes at a time, so no extension is needed and open windows follow.
 - Not Vim and Emacs: their configuration is often a program. In a terminal they can use its colours.
 
-## The built-in themes' panels
+## The default themes' panels
 
-They follow what the originals had, with Plasma's widgets (`build/panels.py`): a taskbar with a start
+They follow what the originals had, with Plasma's widgets: a taskbar with a start
 button for Windows, a menu bar for `macintosh`, `amiga` and `atari_st`, the Deskbar for `beos`, a centred
 dock for CDE, a bar on the left for `lcars`, menus at the top and tasks at the bottom for the DOS
 programs, and a thin line at the bottom for terminals and home computers. They are on the first screen.
