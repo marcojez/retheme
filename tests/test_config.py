@@ -3,7 +3,7 @@ import tomllib
 
 import pytest
 
-from retheme import cli, config, paths
+from retheme import cli, config, store
 from retheme.parts import PARTS, expand
 
 
@@ -77,7 +77,7 @@ def test_mistakes_stop_everything(home, text, why):
     config.file().write_text(text)
     with pytest.raises(SystemExit, match=why):
         cli.main(["save", "x"])
-    assert not paths.snapshots().exists()
+    assert store.names() == []
 
 
 def test_the_file_is_written_once(home, capsys):
@@ -90,13 +90,13 @@ def test_the_file_is_written_once(home, capsys):
     assert capsys.readouterr().out == config.default()
 
 
-def test_names_with_odd_characters_in_the_rule_for_old_snapshots(home):
-    for name in ("a.b+c", "my desk"):
-        (paths.snapshots() / name).mkdir(parents=True)
-        (paths.snapshots() / name / "snapshot.json").write_text("{}")
-    text = config.default()
-    assert tomllib.loads(text)["load"][0]["include"] == ["look", "panels"]
-    settings = config.parse(text)
+def test_a_rule_for_what_retheme_0_1_saved(home):
+    config.keep_loading(["a.b+c", "my desk"])
+    assert tomllib.loads(config.file().read_text())["load"][0]["include"] == ["look", "panels"]
+    settings = config.read()
     for name in ("a.b+c", "my desk"):
         assert settings.matching("load", name, "snapshot")
     assert not settings.matching("load", "aXb+c", "snapshot")
+    config.file().write_text("# mine\n[[save]]\ninclude = ['look']")
+    config.keep_loading(["z"])
+    assert config.read().save and config.read().load[0].themes == "z"

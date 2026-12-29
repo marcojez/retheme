@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from retheme import assets, cli, install, live, paths, switch
+from retheme import cli, install, live, paths, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Change, Content, Layer, Wallpaper, capture, plan
 from retheme.parts import PARTS
@@ -27,6 +27,10 @@ SingleClick=false
 """
 
 
+def short(name):
+    return store.newest(name).hash[:7]
+
+
 @pytest.fixture
 def desktop(home, monkeypatch, quick_wallpapers):
     """A configured home; everything the themes need counts as installed."""
@@ -36,7 +40,7 @@ def desktop(home, monkeypatch, quick_wallpapers):
     (config / "kwinrc").write_text("[Tiling][abc]\npadding=4\n\n[Desktops]\nNumber=1\n")
     (config / "breezerc").write_text("[Common]\nOutlineIntensity=Off\n")
     (config / "kdedefaults/package").write_text("org.kde.breeze.desktop")
-    monkeypatch.setattr(assets, "missing", lambda s, fonts=True: [])
+    monkeypatch.setattr(store, "missing", lambda layer, have=None: [])
     return home
 
 
@@ -56,8 +60,8 @@ def test_theme_keeps_everything_else(desktop):
     assert f.get("Colors:View", "BackgroundNormal") == "255,255,255"
     kwin = KFile.read(desktop / ".config/kwinrc")
     assert kwin.get("Tiling][abc", "padding") == "4"
-    assert kwin.get("org.kde.kdecoration2", "theme") == "__aurorae__svg__Retheme-win95"
-    assert (desktop / ".config/kdedefaults/package").read_text() == "org.retheme.win95"
+    assert kwin.get("org.kde.kdecoration2", "theme") == f"__aurorae__svg__Retheme-win95-{short('win95')}"
+    assert (desktop / ".config/kdedefaults/package").read_text() == f"org.retheme.win95-{short('win95')}"
     assert switch.current() == "win95"
 
 
@@ -113,7 +117,8 @@ def test_dry_run_changes_nothing(desktop, capsys):
 
 def test_missing_parts_stop_the_load(desktop, monkeypatch):
     install.install(themes()["win95"])
-    monkeypatch.setattr(assets, "missing", lambda s, fonts=True: ["icon theme “We10X”"])
+    monkeypatch.setattr(store, "missing", lambda layer, have=None: [
+        store.Trouble("error", "look.icons", "icon theme “We10X” is not installed")])  # fmt: skip
     before = state(desktop)
     with pytest.raises(SystemExit, match="We10X"):
         cli.main(["win95"])
@@ -124,7 +129,7 @@ def test_missing_parts_stop_the_load(desktop, monkeypatch):
 def test_a_setting_that_does_not_stick_is_an_error(desktop, monkeypatch):
     install.install(themes()["win95"])
 
-    def meddle(s, changes, restart):
+    def meddle(s, changes, restart, reread):
         (desktop / ".config/plasmarc").write_text("[Theme]\nname=default\n")
         return []
 
@@ -140,7 +145,7 @@ def test_accent_from_wallpaper_is_off_while_switching(desktop, monkeypatch):
     seen = []
     globals_ = desktop / ".config/kdeglobals"
 
-    def watch(s, changes, restart):
+    def watch(s, changes, restart, reread):
         seen.append(KFile.read(globals_).get("General", "accentColorFromWallpaper"))
         return []
 
@@ -176,8 +181,12 @@ def test_wallpaper_pictures_are_copied(desktop):
     s = capture("x", ["look.colors"])
     s.parts["look.wallpaper"] = Content(
         wallpapers=[Wallpaper(0, "org.kde.image", {"Image": f"file://{picture}"})])  # fmt: skip
-    s.save(paths.snapshots() / "x")
-    assert (paths.snapshots() / "x/wallpaper-0.png").read_bytes() == b"png"
+    store.add(s)
+    v = store.newest("x")
+    assert (v.folder / "wallpaper-0.png").read_bytes() == b"png"
+    picture.write_bytes(b"another")
+    store.add(s)
+    assert store.newest("x").hash != v.hash, "a picture is part of the version"
 
 
 @pytest.mark.parametrize("name", ["win95", "../x", "undo", ".hidden", "", "a@b"])
@@ -186,11 +195,19 @@ def test_bad_snapshot_names(desktop, name):
         cli.main(["save", name])
 
 
-def test_save_does_not_replace_silently(desktop):
+def test_saving_again_makes_a_version_only_if_something_changed(desktop, capsys):
     cli.main(["save", "mine"])
-    with pytest.raises(SystemExit, match="exists already"):
-        cli.main(["save", "mine"])
+    first = store.newest("mine")
     cli.main(["save", "mine", "--force"])
+    assert "nothing to save" in capsys.readouterr().out
+    file = desktop / ".config/breezerc"
+    old = file.read_text()
+    file.write_text("[Common]\nOutlineIntensity=High\n")
+    cli.main(["save", "mine"])
+    assert [v.hash == first.hash for v in store.versions("mine")] == [False, True]
+    file.write_text(old)
+    cli.main(["save", "mine"])
+    assert [v.hash == first.hash for v in store.versions("mine")] == [True, False], "newest again"
 
 
 def test_only_the_current_theme_has_a_variant_for_dolphin(desktop):
@@ -199,8 +216,10 @@ def test_only_the_current_theme_has_a_variant_for_dolphin(desktop):
     for name in ("win95", "apple2"):
         install.install(themes()[name])
         cli.main([name])
-        assert KFile.read(file).items("Applications") == {f"Retheme-{name}-dolphin": "dolphin"}
-        assert (file.parent / f"Retheme-{name}-dolphin/Retheme-{name}-dolphin.svg").exists()
+        assert KFile.read(file).items("Applications") == {
+            f"Retheme-{name}-{short(name)}-dolphin": "dolphin"}  # fmt: skip
+        variant = f"Retheme-{name}-{short(name)}-dolphin"
+        assert (file.parent / variant / f"{variant}.svg").exists()
     cli.main(["undo"])
     cli.main(["undo"])
     assert (file.read_text() if file.exists() else None) in (before, "")
@@ -241,6 +260,18 @@ def test_open_terminals_follow_unless_the_user_chose_their_profile(desktop, monk
     assert change(None, "Retheme-apple2.profile") == ["Apple II-inspired", "Mine", "Apple II-inspired"]
     assert change("Retheme-apple2.profile", None) == ["House", "Mine", "House"]
     assert KFile.read(file).get(*switch.PROFILE) is None
+    # the profile has other colours now: only a detour makes an open terminal read them
+    change(None, "Retheme-win95.profile")
+    way = []
+    monkeypatch.setattr(FakeTerminal, "set_profile", lambda t, n: way.append((t.now, n)) or n != "Integriert")
+    monkeypatch.setattr(switch, "_profile_names", lambda file, built_in=False: (
+        ["Integriert", "Built-in"] if built_in else ["Windows 95-inspired"]))  # fmt: skip
+    switch._terminals([], reread=True)
+    assert [n for _, n in way] == ["Integriert", "Built-in", "Windows 95-inspired"] * 2
+    monkeypatch.undo()
+    monkeypatch.setenv("HOME", str(desktop))
+    monkeypatch.setenv("XDG_CONFIG_DIRS", f"/nowhere:{tmp_path}")
+    monkeypatch.setattr(live, "terminals", lambda: tabs)
     tabs[:] = [FakeTerminal("House", known=("House",))]  # opened before the theme was installed
     with pytest.raises(live.BusError, match="until reopened"):
         change(None, "Retheme-win95.profile")

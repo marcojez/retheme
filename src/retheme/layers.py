@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from retheme import paths, personal, shortcuts
 from retheme.kconfig import KFile, base_name
@@ -22,6 +24,25 @@ from retheme.parts import APPLETS, MENU, PARTS, PERSONAL, Settings, part_of, wit
 FORMAT = 2
 FILE = "theme.json"
 OLD_FILE = "snapshot.json"
+
+
+class Ref(NamedTuple):
+    """One version of a theme: ``amiga@9c41e07…``."""
+
+    name: str
+    hash: str
+
+    def __str__(self) -> str:
+        return f"{self.name}@{self.hash}" if self.hash else self.name
+
+    @property
+    def short(self) -> str:
+        return str(Ref(self.name, self.hash[: paths.SHORT]))
+
+    @classmethod
+    def parse(cls, text: str) -> Ref:
+        name, _, version = text.partition("@")
+        return cls(name, version)
 
 
 @dataclass
@@ -45,14 +66,22 @@ class Content:
     #: see :mod:`retheme.personal`
     personal: dict[str, dict[str, dict[str, str | None]]] = field(default_factory=dict)
     package: str | None = None  # kdedefaults/package, the Global Theme's name
+    pictures: dict[str, str] = field(default_factory=dict)  # wallpaper-0.jpg -> SHA-256
+    #: instead of all that: the version of another theme to take this part from
+    pointer: str = ""
+    #: the versions whose files in KDE's folders the settings name
+    uses: list[str] = field(default_factory=list)
     # not stored: the theme it is from, and where its files are, by root (config, data, home)
     theme: str = ""
     source: Mapping[str, Path] | None = None
     folder: Path | None = None
 
     def stored(self) -> dict[str, object]:
+        if self.pointer:
+            return {"from": self.pointer}
         data = {"settings": self.settings, "files": self.files, "personal": self.personal,
-                "wallpapers": [asdict(w) for w in self.wallpapers], "package": self.package}  # fmt: skip
+                "wallpapers": [asdict(w) for w in self.wallpapers], "pictures": self.pictures,
+                "package": self.package, "uses": sorted(self.uses)}  # fmt: skip
         return {k: v for k, v in data.items() if v}
 
     @classmethod
@@ -60,8 +89,13 @@ class Content:
         pictures = [Wallpaper(**w) for w in data.get("wallpapers", ())]
         return cls(
             data.get("settings", {}), data.get("files", {}), pictures, data.get("personal", {}),
-            data.get("package"), theme, stored(folder) if folder else None, folder,
+            data.get("package"), data.get("pictures", {}), data.get("from", ""),
+            data.get("uses", []), theme, stored(folder) if folder else None, folder,
         )  # fmt: skip
+
+    def refs(self) -> list[Ref]:
+        """The versions it depends on."""
+        return [Ref.parse(x) for x in ((self.pointer,) if self.pointer else self.uses)]
 
 
 @dataclass
@@ -72,13 +106,30 @@ class Layer:
     title: str = ""
     date: str = ""
     folder: Path | None = None
+    family: str = ""  # the same in all versions of a theme, and in no other theme
+    #: its files in KDE's folders, by portable name -> SHA-256
+    assets: dict[str, str] = field(default_factory=dict)
+    hash: str = ""
+
+    @property
+    def ref(self) -> Ref:
+        return Ref(self.name, self.hash)
 
     # ------------------------------------------------------------------ files
+
+    def body(self) -> dict[str, object]:
+        """What makes a version: all but names and dates. The same on every computer."""
+        data = {"parts": {k: c.stored() for k, c in self.parts.items()}, "assets": self.assets}
+        return paths.portable(data, self.hash if self.assets else "")
+
+    def digest(self) -> str:
+        text = json.dumps(self.body(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(text.encode()).hexdigest()
 
     def dump(self) -> str:
         data = {
             "format": FORMAT, "name": self.name, "origin": self.origin, "title": self.title,
-            "date": self.date, "parts": {k: c.stored() for k, c in self.parts.items()},
+            "date": self.date, "family": self.family, **self.body(),
         }  # fmt: skip
         return json.dumps(data, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
 
@@ -89,10 +140,12 @@ class Layer:
             return _from_snapshot(d, folder)
         if d.get("format") != FORMAT:
             raise ValueError(f"unknown theme format {d.get('format')!r}")
-        order = [p for p in PARTS if p in d["parts"]]
+        version = folder.name if folder and re.fullmatch("[0-9a-f]{64}", folder.name) else ""
+        ref, assets = str(Ref(d["name"], version)), d.get("assets", {})
+        parts = paths.local(d["parts"], version if assets else "")
         return cls(
-            d["name"], {p: Content.read(d["parts"][p], d["name"], folder) for p in order},
-            d["origin"], d["title"], d["date"], folder,
+            d["name"], {p: Content.read(parts[p], ref, folder) for p in PARTS if p in parts},
+            d["origin"], d["title"], d["date"], folder, d.get("family", ""), assets, version,
         )  # fmt: skip
 
     @classmethod
@@ -105,9 +158,14 @@ class Layer:
     def save(self, folder: Path) -> None:
         """Write to ``folder`` (replaced if it exists), copying files and pictures along."""
         fresh = folder.with_name(f".{folder.name}.new")
+        self.write(fresh)
+        self.move(fresh, folder)
+
+    def write(self, fresh: Path) -> None:
         shutil.rmtree(fresh, ignore_errors=True)
         fresh.mkdir(parents=True)
-        for content in self.parts.values():
+        for content in (c for c in self.parts.values() if not c.pointer):
+            content.pictures = {}
             for w in content.wallpapers:
                 picture = image_file(w)
                 kept = content.folder / w.copy if content.folder and w.copy else None
@@ -115,14 +173,18 @@ class Layer:
                     picture = kept
                 elif not (picture and picture.is_file()
                           and picture.is_relative_to(Path.home())):  # fmt: skip
+                    w.copy = None
                     continue
                 w.copy = f"wallpaper-{w.screen}{picture.suffix}"
                 shutil.copyfile(picture, fresh / w.copy)
+                content.pictures[w.copy] = digest(fresh / w.copy) or ""
             for name in (n for n, digest in content.files.items() if digest):
                 target = paths.place(name, stored(fresh))
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(paths.place(name, content.source), target)
         (fresh / FILE).write_text(self.dump(), encoding="utf-8")
+
+    def move(self, fresh: Path, folder: Path) -> None:
         if folder.exists():
             shutil.rmtree(folder)
         fresh.rename(folder)
@@ -243,6 +305,11 @@ def sort(settings: Settings) -> dict[str, Content]:
                     content = out.setdefault(name, Content())
                     content.settings.setdefault(file, {}).setdefault(group, {})[key] = value
     return {p: out[p] for p in PARTS if p in out}
+
+
+def placed(folder: Path) -> dict[str, Path]:
+    """Where a version keeps its files for KDE's folders."""
+    return {root: folder / "kde" / root for root in ("config", "data")}
 
 
 def stored(folder: Path) -> dict[str, Path]:

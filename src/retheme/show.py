@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 from collections.abc import Callable, Iterable
+from datetime import datetime
 
 from rich.console import Console
 from rich.markup import escape
@@ -15,12 +15,13 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
-from retheme import assets, choose, config, live, paths, personal
-from retheme.kconfig import KFile
-from retheme.layers import Change, Layer, image_file, plan, plan_files, plan_menu
+from retheme import assets, choose, compare, config, paths, personal, state, store, switch
+from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import APPLETS, GROUPS, MENU, PARTS, PERSONAL, about, phrase, resolve, tree, within
+from retheme.store import Trouble
 
-ERROR, WARNING = "✗", "!"
+#: how each kind of trouble is shown
+SIGNS = {"error": ("✗", "red"), "warning": ("!", "yellow"), "note": ("·", "cyan")}
 _COLOURS = (("Colors:Window", "BackgroundNormal"), ("Colors:View", "BackgroundNormal"),
             ("Colors:View", "ForegroundNormal"), ("Colors:Button", "BackgroundNormal"),
             ("Colors:Selection", "BackgroundNormal"), ("WM", "activeBackground"))  # fmt: skip
@@ -51,14 +52,46 @@ def strip(layer: Layer) -> Text:
 
 
 def _count(number: int, what: str) -> str:
-    return f"{number} {what}{'' if number == 1 else 's'}"
+    return store.count(number, what)
+
+
+def when(date: str) -> str:
+    try:
+        at = datetime.fromisoformat(date)
+    except ValueError:
+        return ""
+    return f"{at.day} {at:%b %Y, %H:%M}"
+
+
+def _sign(kind: str) -> str:
+    sign, colour = SIGNS[kind]
+    return f"[{colour}]{sign}[/]"
+
+
+def _tell(out: Console, troubles: Iterable[Trouble], indent: str = "") -> None:
+    """Problems, each with what to do about it."""
+    for t in troubles:
+        where = f"[bold]{t.part}[/]: " if t.part else ""
+        out.print(f"{indent}{_sign(t.kind)} {where}{escape(t.text)}")
+        if t.advice:
+            out.print(Text(f"{indent}    {t.advice}", "dim"))
+
+
+def _sum(troubles: Iterable[Trouble]) -> str:
+    """"1 error, 2 warnings"."""
+    kinds = [t.kind for t in troubles]
+    return ", ".join(_count(kinds.count(k), k) for k in SIGNS if k in kinds)
 
 
 # ------------------------------------------------------------------ parts in words
 
 
 def words(layer: Layer, part: str) -> str:
-    """What a theme has for a part."""
+    """What a theme (followed) has for a part."""
+    return compare.unversioned(_words(layer, part))
+
+
+def _words(layer: Layer, part: str) -> str:
     content = layer.parts[part]
 
     def value(file: str, group: str, key: str) -> str:
@@ -121,15 +154,6 @@ def words(layer: Layer, part: str) -> str:
     return ", ".join(counts) or "nothing set: as it comes with Plasma"
 
 
-def problems(layer: Layer, have=None) -> dict[str, list[str]]:
-    """What a theme needs and is not there, by part."""
-    out: dict[str, list[str]] = {}
-    for need in assets.needs(layer, have=have):
-        if not need.found:
-            out.setdefault(need.part, []).append(f"{need} is not installed")
-    return out
-
-
 # ------------------------------------------------------------------ trees
 
 
@@ -153,26 +177,39 @@ def _draw(top: str | Text, names: Iterable[str], label: Callable[[str], Text | N
     return root
 
 
-def theme(chosen: choose.Chosen, *, whole: Layer, installed: bool, json_: bool) -> int:
-    """One theme. Returns the number of problems."""
-    wrong = problems(whole)
-    count = sum(map(len, wrong.values()))
+ORIGINS = {"builtin": "comes with retheme", "snapshot": "saved here", "imported": "imported"}
+
+
+def theme(v: Layer, *, left_out: Iterable[str], installed: bool, json_: bool) -> None:
+    """One theme. ``left_out``: the parts that the configuration does not load."""
+    whole, _ = store.follow(v)
+    trouble = compare.troubles(v) if installed else []
+    left_out = list(left_out)
     if json_:
         as_json({
-            "name": whole.name, "title": whole.title, "origin": whole.origin, "date": whole.date,
-            "installed": installed, "parts": {p: words(whole, p) for p in whole.parts},
-            "left_out": chosen.left_out, "problems": wrong,
+            "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
+            "date": v.date, "installed": installed, "parts": {
+                p: {"value": words(whole, p), "from": c.pointer or None,
+                    "uses": [u for u in c.uses if u != str(v.ref)]}
+                for p, c in whole.parts.items()},
+            "left_out": left_out, "problems": [vars(t) for t in trouble],
         })  # fmt: skip
-        return count
+        return
     out = console()
-    head = Text(whole.name, "bold")
-    if whole.title not in ("", whole.name):
-        head.append(f"  {whole.title}", "not bold")
-    facts = [{"builtin": "comes with retheme", "snapshot": "saved here",
-              "imported": "imported"}.get(whole.origin, whole.origin)]  # fmt: skip
-    facts += [whole.date.replace("T", " ")[:16]] if whole.date else []
-    facts += [] if installed else [f"not installed: retheme install {whole.name}"]
-    head.append("  " + " · ".join(facts), "dim not bold")
+    head = Text(v.name, "bold")
+    if v.hash:
+        head.append(f" @{v.ref.short.partition('@')[2]}", "dim not bold")
+    if v.title not in ("", v.name):
+        head.append(f"  {v.title}", "not bold")
+    facts = [ORIGINS.get(v.origin, v.origin), when(v.date)]
+    if installed:
+        have = [x.hash for x in store.versions(v.name)]
+        place = have.index(v.hash) if v.hash in have else 0
+        facts.append("the only version" if len(have) == 1 else f"newest of {len(have)} versions"
+                     if not place else f"{_count(place, 'version')} before the newest")  # fmt: skip
+    else:
+        facts.append(f"not installed: retheme install {v.name}")
+    head.append("  " + " · ".join(f for f in facts if f), "dim not bold")
     out.print(head)
     if out.color_system and (colours := strip(whole)):
         out.print(colours)
@@ -180,70 +217,71 @@ def theme(chosen: choose.Chosen, *, whole: Layer, installed: bool, json_: bool) 
     def label(name: str) -> Text | None:
         if name not in PARTS:
             return None
+        if name not in whole.parts:
+            return Text("lost", "red")
+        content = whole.parts[name]
         text = Text(words(whole, name))
-        for problem in wrong.get(name, ()) if installed else ():
-            text.append(f"   {ERROR} {problem}", "red")
-        if name in chosen.left_out:
+        if content.pointer:
+            text.append(f"   from {Ref.parse(content.pointer).short}", "cyan")
+        elif others := [Ref.parse(u).short for u in content.uses if u != str(v.ref)]:
+            text.append(f"   with files of {', '.join(others)}", "cyan")
+        for t in trouble:
+            if t.part == name and t.kind != "note":
+                text.append(f"   {SIGNS[t.kind][0]} {t.text}", SIGNS[t.kind][1])
+        if name in left_out:
             text.append("   left out by your configuration", "yellow")
         return text
 
-    out.print(_draw("parts", [p for p in whole.parts], label))
-    if installed and count:
-        out.print(f"[red]{ERROR} {_count(count, 'problem')}[/]: loading stops, unless with --force")
-    icons = _single_icons(whole)
-    if icons:
-        out.print(f"[yellow]{WARNING}[/] {_count(icons, 'icon')} of single programs on a panel: they "
-                  "are part of the layout, not of launchers")  # fmt: skip
-    return count
-
-
-def _single_icons(layer: Layer) -> int:
-    layout = layer.parts["panels"].settings.get(APPLETS, {}) if "panels" in layer.parts else {}
-    return sum(k.get("plugin") == "org.kde.plasma.icon" for k in layout.values())
+    out.print(_draw("parts", list(v.parts), label))
+    if trouble:
+        out.print(f"{_sum(trouble)}: retheme check {v.name}")
 
 
 # ------------------------------------------------------------------ list
 
 
 def themes(*, json_: bool) -> None:
-    from retheme.install import installed, manifest
-    from retheme.switch import current, loaded
+    from retheme.install import manifest
     from retheme.theme import themes as builtin
 
-    ready, have = set(installed()), assets.font_files()
+    have = assets.font_files()
     used: dict[str, list[str]] = {}
-    for part, name in loaded().items():
-        used.setdefault(name, []).append(part)
-    rows: list[tuple[str, Layer, bool]] = [
-        (f"{t.group} themes", choose.find(t.id) if t.id in ready else manifest(t), t.id in ready)
-        for t in builtin().values()
-    ]
-    for name in choose.folders():
+    for part, text in state.loaded().items():
+        used.setdefault(Ref.parse(text).name, []).append(part)
+    rows: list[tuple[str, Layer, int]] = []
+    for t in builtin().values():
+        found = store.versions(t.id)
+        rows.append((f"{t.group} themes", found[0] if found else manifest(t), len(found)))
+    for name in store.names():
         if name not in builtin():
-            layer = choose.find(name)
-            rows.append(("Imported" if layer.origin == "imported" else "Saved by you", layer, True))
-    wrong = {layer.name: problems(layer, have) if there else {} for _, layer, there in rows}
+            found = store.versions(name)
+            heading = "Imported" if found[0].origin == "imported" else "Saved by you"
+            rows.append((heading, found[0], len(found)))
+    wrong = {v.name: [t for t in _quick(v, have) if t.kind != "note"] if n else []
+             for _, v, n in rows}  # fmt: skip
     if json_:
         as_json([{
-            "name": x.name, "title": x.title, "origin": x.origin, "installed": there,
-            "parts": list(x.parts), "in_use": used.get(x.name, []), "problems": wrong[x.name],
-        } for _, x, there in rows])  # fmt: skip
+            "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
+            "versions": n, "parts": list(v.parts), "in_use": used.get(v.name, []),
+            "problems": [vars(t) for t in wrong[v.name]],
+        } for _, v, n in rows])  # fmt: skip
         return
     out = console()
     for heading in dict.fromkeys(h for h, _, _ in rows):
         out.print(f"[bold]{escape(heading)}[/]")
         table = Table.grid(padding=(0, 2, 0, 0))
-        for _, layer, there in (r for r in rows if r[0] == heading):
-            mark = "*" if layer.name == current() else "+" if layer.name in used else " "
-            note = Text("" if there else "not installed", "dim")
-            if wrong[layer.name]:
-                note = Text(f"{ERROR} {_count(sum(map(len, wrong[layer.name].values())), 'problem')}",
-                            "red")  # fmt: skip
-            more = layer.title if layer.origin == "builtin" else phrase(layer.parts)
-            cells = [Text(f" {mark}", "green bold"), Text(layer.name, "bold" if mark != " " else ""),
+        for _, v, number in (r for r in rows if r[0] == heading):
+            mark = "*" if v.name == state.current() else "+" if v.name in used else " "
+            note = Text("not installed" if not number else
+                        _count(number, "version") if number > 1 else "", "dim")  # fmt: skip
+            if wrong[v.name]:
+                kind = min(wrong[v.name], key=lambda t: list(SIGNS).index(t.kind)).kind
+                note = Text(f"{SIGNS[kind][0]} {_sum(wrong[v.name])}", SIGNS[kind][1])
+            more = v.title if v.origin == "builtin" else phrase(v.parts)
+            cells = [Text(f" {mark}", "green bold"), Text(v.name, "bold" if mark != " " else ""),
                      Text(more), note]  # fmt: skip
             if out.color_system:
-                cells.insert(1, strip(layer))
+                cells.insert(1, strip(store.follow(v)[0]))
             table.add_row(*cells)
         out.print(table)
     if used:
@@ -251,76 +289,33 @@ def themes(*, json_: bool) -> None:
         out.print(f"[dim]* in use{others} · more: retheme status, retheme show NAME[/]")
 
 
+def _quick(v: Layer, have: dict) -> list[Trouble]:
+    """Without reading every file of it."""
+    whole, trouble = store.follow(v)
+    return trouble + store.missing(whole, have)
+
+
 # ------------------------------------------------------------------ status
 
 
-def changed(layer: Layer) -> dict[str, list[Change]]:
-    """What was changed on the desktop since these parts were loaded."""
-    out: dict[str, list[Change]] = {}
-    desktops = _desktops(layer)
-    key = ("General", "accentColorFromWallpaper")
-    now = KFile.read(paths.config() / "kdeglobals").get(*key)
-    follows = now == layer.value("kdeglobals", *key) == "true"
-    for change in (*plan(layer)[0], *plan_files(layer), *plan_menu(layer)):
-        if change.part not in ("panels", "look.colors") or not _bookkeeping(change, desktops, follows):
-            out.setdefault(change.part, []).append(change)
-    if layer.wallpapers and live.running(live.PLASMA[0]):
-        want = {str(image_file(w)).rstrip("/") for w in layer.wallpapers}
-        want |= {str(paths.snapshots() / layer.name / w.copy) for w in layer.wallpapers if w.copy}
-        for w in live.wallpapers():
-            if (now := str(image_file(w)).rstrip("/")) not in want:
-                out.setdefault("look.wallpaper", []).append(
-                    Change("wallpaper", "", f"screen {w.screen}", now, min(want)))  # fmt: skip
-    return out
-
-
-_KEPT_BY_PLASMA = re.compile(
-    r"ItemGeometries.*|activityId|immutability|lastScreen|shell|PreloadWeight|CurrentPreset"
-    r"|(popup|Dialog)(Width|Height)|knownItems|UserBackgroundHints"
-)
-
-
-def _desktops(layer: Layer) -> set[str]:
-    """The layout's groups for desktops, not panels, in the theme and now."""
-    if "panels" not in layer.parts:
-        return set()
-    now = KFile.read(paths.config() / APPLETS)
-    both = (layer.parts["panels"].settings.get(APPLETS, {}), {g: now.items(g) for g in now.groups()})
-    return {g for groups in both for g, keys in groups.items() if g.count("][") == 1
-            and keys.get("plugin") != "org.kde.panel" and "plugin" in keys}  # fmt: skip
-
-
-def _bookkeeping(change: Change, desktops: set[str], follows: bool) -> bool:
-    """Whether Plasma may have changed this by itself. (The wallpaper is a part of its own.)
-
-    ``follows``: the accent colour is taken from the wallpaper, now and in the theme.
-    """
-    if change.part == "look.colors":
-        return follows and change.file == "kdeglobals"
-    if change.file == APPLETS and "][Applets][" not in change.group:
-        top = "][".join(change.group.split("][")[:2])
-        if top in desktops:
-            return True
-    return bool(_KEPT_BY_PLASMA.fullmatch(change.key)) or {change.old, change.new} == {None, ""}
-
-
 def status(*, json_: bool) -> None:
-    from retheme.switch import loaded, undo_entries
-
-    source = loaded()
+    source = state.loaded()
     edits: dict[str, list[Change]] = {}
-    gone = set()
-    for name in dict.fromkeys(source.values()):
-        try:
-            layer = choose.find(name)
-        except choose.ChoiceError:
-            gone.add(name)
+    notes: dict[str, Text] = {}
+    for text in dict.fromkeys(source.values()):
+        ref = Ref.parse(text)
+        own = [p for p, r in source.items() if r == text]
+        layer = store.get(ref)
+        if not layer:
+            notes[text] = Text(f"   {SIGNS['warning'][0]} this version is gone", "yellow")
             continue
-        own = [p for p, n in source.items() if n == name and p in layer.parts]
-        # the layout is compared as a whole: launchers someone pins are no change to a theme
-        edits |= changed(layer.only(own))
+        whole, _ = store.follow(layer.only(own))
+        edits |= switch.changed(whole)
+        top = store.newest(ref.name)
+        if top and top.hash != ref.hash:
+            notes[text] = Text(f"   {SIGNS['note'][0]} newest: {top.ref.short}", "cyan")
     if json_:
-        as_json({"parts": source, "gone": sorted(gone), "undo": len(undo_entries()), "changed": {
+        as_json({"parts": source, "undo": len(state.undo_entries()), "changed": {
             p: [{"file": c.file, "group": c.group, "key": c.key, "theme": c.new, "now": c.old}
                 for c in cs] for p, cs in edits.items()}})  # fmt: skip
         return
@@ -337,27 +332,173 @@ def status(*, json_: bool) -> None:
         if name in GROUPS and not alike(name):
             return None
         first = next(p for p in PARTS if within(p, name))
-        text = Text(source.get(first, "not from a theme"), "" if first in source else "dim")
-        if source.get(first) in gone:
-            text.append(f"   {WARNING} there is no theme of that name any more", "yellow")
+        if first not in source:
+            return Text("not from a theme", "dim")
+        ref = Ref.parse(source[first])
+        text = Text(ref.name)
+        text.append(f" @{ref.short.partition('@')[2]}", "dim")
+        text.append_text(notes.get(source[first], Text()))
         if first in edits:
-            text.append(f"   {WARNING} changed since", "yellow")
+            text.append(f"   {SIGNS['warning'][0]} changed since", "yellow")
         return text
 
     out.print(_draw("the desktop now", PARTS, label, lambda name: not alike(name)))
     for part, cs in edits.items():
-        out.print(f"[yellow]{WARNING}[/] [bold]{part}[/]: {_count(len(cs), 'change')} since "
-                  f"{source.get(part) or 'loading'}")  # fmt: skip
-        for c in cs[:4]:
-            where = f"{c.file} [{c.group}] {c.key}" if c.group else f"{c.file} {c.key}".strip()
-            short = [(v or "not set")[:60] for v in (c.new, c.old)]
-            text = f"    {where}" + ("" if c.file.startswith(("config/", "data/", "home/"))
-                                     else f": {short[0]} → {short[1]}")  # fmt: skip
-            out.print(Text(text, "dim"))
-        if len(cs) > 4:
-            out.print(Text(f"    and {len(cs) - 4} more", "dim"))
+        name = Ref.parse(source.get(part, "")).name or "loading"
+        out.print(f"{_sign('warning')} [bold]{part}[/]: {_count(len(cs), 'change')} since {name}")
+        _changes(out, [Change(c.file, c.group, c.key, c.new, c.old) for c in cs])
     if edits:
         out.print("Keep the changes: retheme save NAME · go back: retheme undo")
+
+
+def _changes(out: Console, changes: list[Change], most: int = 4) -> None:
+    for c in changes[:most]:
+        where = f"{c.file} [{c.group}] {c.key}" if c.group else f"{c.file} {c.key}".strip()
+        text = f"    {where}"
+        if c.file in ("file", "picture") or c.file.startswith(("config/", "data/", "home/")):
+            text += ": " + ("added" if not c.old else "removed" if not c.new else "different")
+        else:
+            text += ": {} → {}".format(*((x or "not set")[:60] for x in (c.old, c.new)))
+        out.print(Text(text, "dim"))
+    if len(changes) > most:
+        out.print(Text(f"    and {len(changes) - most} more", "dim"))
+
+
+# ------------------------------------------------------------------ versions and dependencies
+
+
+def versions(name: str, *, json_: bool) -> None:
+    have = store.versions(name)
+    used = {Ref.parse(r) for r in state.loaded().values()}
+    why = store.reasons()
+    news = []
+    for v, before in zip(have, [*have[1:], None], strict=True):
+        news.append(compare.differences(store.follow(before)[0], store.follow(v)[0])
+                    if before else {})  # fmt: skip
+    if json_:
+        as_json([{"version": v.hash, "date": v.date, "origin": v.origin, "in_use": v.ref in used,
+                  "needed_by": why.get(v.ref, []), "changed": list(new)}
+                 for v, new in zip(have, news, strict=True)])  # fmt: skip
+        return
+    out = console()
+    table = Table.grid(padding=(0, 2, 0, 0))
+    for v, new, last in zip(have, news, [False] * (len(have) - 1) + [True], strict=True):
+        notes = Text("the first" if last else f"changed: {phrase(new)}" if new else
+                     "the same content in other words")  # fmt: skip
+        if who := why.get(v.ref):
+            notes.append(f"   needed by {', '.join(who)}", "cyan")
+        mark = "*" if v.ref in used else " "
+        table.add_row(Text(f" {mark}", "green bold"), f"[bold]{v.ref.short}[/]", when(v.date), notes)
+    out.print(table)
+    if any(v.ref in used for v in have):
+        out.print("[dim]* in use[/]")
+
+
+def dependencies(v: Layer, *, reverse: bool, json_: bool) -> None:
+    """What a version depends on as a tree, or what depends on it."""
+    if reverse:
+        why = store.reasons()
+        by_name = {x.ref.short: x.ref for x in store.every()}
+
+        def below(ref: Ref) -> list[tuple[str, Ref | None, Text]]:
+            return [(w, by_name.get(w), Text()) for w in why.get(ref, [])]
+    else:
+
+        def below(ref: Ref) -> list[tuple[str, Ref | None, Text]]:
+            found = store.get(ref)
+            rows = []
+            for r, parts in store.links(found).items() if found else ():
+                text = Text(f"   {phrase(parts)}", "dim")
+                here = store.get(r) or store.newest(r.name)
+                if not here:
+                    text.append(f"   {SIGNS['error'][0]} gone", "red")
+                elif here.hash != r.hash:
+                    text.append(f"   {SIGNS['warning'][0]} gone, {here.ref.short} is used", "yellow")
+                rows.append((r.short, here.ref if here else None, text))
+            return rows
+
+    def facts(ref: Ref) -> list:
+        return [{"name": n, "below": facts(r) if r else []} for n, r, _ in below(ref)]
+
+    if json_:
+        as_json({"name": v.ref.short, "below": facts(v.ref)})
+        return
+    root = Tree(Text(v.ref.short, "bold"), guide_style="dim")
+
+    def grow(branch: Tree, ref: Ref) -> None:
+        for name, r, text in below(ref):
+            twig = branch.add(Text(name).append_text(text))
+            if r:
+                grow(twig, r)
+
+    grow(root, v.ref)
+    out = console()
+    out.print(root)
+    if not root.children:
+        out.print("Nothing needs it." if reverse else "It depends on no other theme.")
+
+
+def differ(old: Layer, new: Layer | None, *, json_: bool) -> bool:
+    """How two themes differ, or one and the desktop now. Returns whether they do."""
+    a = store.follow(old)[0]
+    if new:
+        found = compare.differences(a, store.follow(new)[0])
+        names = old.ref.short, new.ref.short
+    else:
+        found = {p: [Change(c.file, c.group, c.key, c.new, c.old) for c in cs]
+                 for p, cs in switch.changed(a).items()}  # fmt: skip
+        names = old.ref.short, "the desktop now"
+    if json_:
+        as_json({p: [{"file": c.file, "group": c.group, "key": c.key, "old": c.old, "new": c.new}
+                     for c in cs] for p, cs in found.items()})  # fmt: skip
+        return bool(found)
+    out = console()
+    if not found:
+        out.print(f"{names[0]} and {names[1]} are the same")
+        return False
+    out.print(Text(f"{names[0]} → {names[1]}", "bold"))
+    for part, changes in found.items():
+        if not changes:
+            has = names[0] if part in a.parts else names[1]
+            out.print(f"  [bold]{part}[/]: only {has} has it")
+            continue
+        out.print(f"  [bold]{part}[/]: {_count(len(changes), 'difference')}")
+        _changes(out, changes, 8)
+    return True
+
+
+def check(chosen: list[Layer], *, json_: bool) -> bool:
+    """The problems of these themes, or of all and of the configuration. Returns whether there
+    are errors."""
+    have = assets.font_files()
+    everything = not chosen
+    top = [v for name in store.names() if (v := store.newest(name))]
+    found = {v.ref.short: compare.troubles(v, have) for v in chosen or top}
+    if everything:
+        found["configuration"] = list(compare.configuration())
+        idle = compare.unneeded(_always())
+        if idle:
+            found["old versions"] = [Trouble("note", "", f"{_count(len(idle), 'version')} that "
+                                             "nothing needs", "retheme clean")]  # fmt: skip
+    errors = any(t.kind == "error" for ts in found.values() for t in ts)
+    if json_:
+        as_json({name: [vars(t) for t in ts] for name, ts in found.items() if ts})
+        return errors
+    out = console()
+    for name, ts in found.items():
+        if ts:
+            out.print(f"[bold]{name}[/]")
+            _tell(out, sorted(ts, key=lambda t: list(SIGNS).index(t.kind)), "  ")
+    total = [t for ts in found.values() for t in ts]
+    out.print(_sum(total) if total else "No problems.")
+    return errors
+
+
+def _always() -> list[Ref]:
+    try:
+        return compare.always_refs(config.read())
+    except config.ConfigError:
+        return []
 
 
 # ------------------------------------------------------------------ help
@@ -415,6 +556,8 @@ def help_names() -> None:
     for example, text in (
         ("retheme macintosh", "the theme, with the parts your configuration allows (usually all)"),
         ("retheme macintosh mine", "mine on top: for each part, the last theme that has it wins"),
+        ("retheme mine@9c41", "a version of it: the beginning of its hash (retheme versions mine)"),
+        ("retheme mine@-1", "the version before the newest"),
         ("retheme win95:look.icons", "only the icons; everything else stays as it is"),
         ("retheme win95:icons,fonts", "short names are enough if no other part ends the same"),
         ("retheme mine:look,-look.fonts", "the look without the fonts"),
@@ -440,20 +583,22 @@ def configuration() -> None:
         try:
             found = choose.choose(text, settings)
             out.print(f"always on top: [bold]{escape(text)}[/]  {phrase(found.layer.parts)}")
-        except choose.ChoiceError as error:
-            out.print(f"[red]{ERROR} always: {escape(str(error))}[/]")
+        except choose.ChoiceError:
+            pass  # reported below
     for name in config.extra_paths():
-        there = paths.place(name).exists()
-        out.print(f"extra: {_readable(name)}" + ("" if there else f"  [yellow]{WARNING} not there[/]"))
+        out.print(f"extra: {_readable(name)}")
+    names = store.names()
+    top = {n: v for n in names if (v := store.newest(n))}
     for action, verb in (("load", "Loading"), ("save", "Saving")):
         rules = getattr(settings, action)
         out.print(f"{verb}: " + ("no rules" if not rules else ""))
         for rule in rules:
-            names = [n for n in choose.folders() if rule.matches(n, choose.find(n).origin)]
-            hint = f"now: {', '.join(names)}" if names else "matches none of your themes now"
-            out.print(f"  {escape(str(rule))}", Text(hint, "dim" if names else "yellow"))
-    affected = [(n, c) for n in choose.folders() if (c := choose.choose(n, settings)).left_out]
+            fits = [n for n, v in top.items() if rule.matches(n, v.origin)]
+            hint = f"now: {', '.join(fits)}" if fits else "matches none of your themes now"
+            out.print(f"  {escape(str(rule))}", Text(hint, "dim" if fits else "yellow"))
+    affected = {n: c.left_out for n in names if (c := choose.choose(n, settings)).left_out}
     if affected:
         out.print("What is left out:")
-        for name, chosen in affected:
-            out.print(f"  [bold]{name}[/]  {phrase(chosen.left_out)}")
+        for name, left_out in affected.items():
+            out.print(f"  [bold]{name}[/]  {phrase(left_out)}")
+    _tell(out, compare.configuration())

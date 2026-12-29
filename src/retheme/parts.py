@@ -255,11 +255,11 @@ def phrase(names: Iterable[str]) -> str:
         inside = [p for p in PARTS if within(p, top)]
         have, lack = summary(names & set(inside)), summary(set(inside) - names)
         if have and lack and len(lack) < len(have):
-            short = " and ".join(n.removeprefix(f"{top}.") for n in lack)
-            out.append(f"{top} without {short}")
+            *first, last = (n.removeprefix(f"{top}.") for n in lack)
+            out.append(f"{top} without " + (f"{', '.join(first)} and {last}" if first else last))
         else:
             out += have
-    return ", ".join(out)
+    return ("; " if any(", " in x for x in out) else ", ").join(out)
 
 
 def tree(names: Iterable[str] = ()) -> Iterator[tuple[int, str]]:

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from retheme import install
+from retheme import install, paths
 from retheme.build.fontconfig import PIXEL_FONTS
 from retheme.theme import themes
 
@@ -183,8 +183,9 @@ SYSTEM_SETTINGS = "".join(
 def test_text_is_exact_and_headings_are_smooth(home, theirs):
     """In Qt, whatever System Settings turned on for every font."""
     pytest.importorskip("PyQt6")
-    wanted = {f: c for t in themes().values() for f, c in install.shared(t).items()}
-    for path, content in wanted.items():
+    wanted = {f: c for t in themes().values() for f, c in install.fonts(t).items()}
+    for name, content in wanted.items():
+        path = paths.place(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
     if theirs:

@@ -67,7 +67,7 @@ def settings(t: Theme) -> dict[str, dict[str, dict[str, str | None]]]:
         "Kvantum/kvantum.kvconfig": {
             "General": {"theme": t.asset}, "Applications": {t.dolphin: "dolphin"},
         },
-        "konsolerc": {"Desktop Entry": {"DefaultProfile": f"{t.asset}.profile"}},
+        "konsolerc": {"Desktop Entry": {"DefaultProfile": f"{t.terminal}.profile"}},
     }  # fmt: skip
     for name, groups in defaults(t).items():
         out[f"kdedefaults/{name}"] = groups

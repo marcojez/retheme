@@ -150,31 +150,27 @@ def extra_paths() -> tuple[str, ...]:
 # ------------------------------------------------------------------ the default file
 
 
-def _old_snapshots() -> list[str]:
-    """Saved with retheme 0.1, which loaded only their look and panels."""
-    folder = paths.snapshots()
-    return sorted(p.parent.name for p in folder.glob("*/snapshot.json")
-                  if not (p.parent / "theme.json").exists())  # fmt: skip
+def keep_loading(names: list[str]) -> None:
+    """Add a rule for what retheme 0.1 saved, when loading only brought back look and panels."""
+    pattern = "|".join(re.escape(n).replace("\\ ", " ") for n in names)
+    text = file().read_text(encoding="utf-8") if file().exists() else default()
+    rule = f"""
+# Written by retheme: you saved these before version 0.2, when loading one only brought back
+# its look and panels. This keeps it so. Delete the rule to have everything loaded.
+[[load]]
+themes = '{pattern}'
+include = ["look", "panels"]
+"""
+    write_atomic(file(), (text.rstrip("\n") + "\n\n" + rule).encode())
 
 
 def default() -> str:
-    """The file's text, with a rule for what retheme 0.1 has saved."""
+    """The file's text."""
     lines = []
     for depth, name in tree():
         label = "    " * depth + name.rpartition(".")[2]
         lines.append(f"#   {label:<22} {about(name)}".rstrip())
-    old = _old_snapshots()
-    rule = ""
-    if old:
-        names = "|".join(re.escape(n).replace("\\ ", " ") for n in old)
-        rule = f"""
-# Written by retheme: you saved these before version 0.2, when loading one only brought back
-# its look and panels. This keeps it so. Delete the rule to have everything loaded.
-[[load]]
-themes = '{names}'
-include = ["look", "panels"]
-"""
-    return _TEXT.replace("@PARTS@", "\n".join(lines)).replace("@OLD@", rule)
+    return _TEXT.replace("@PARTS@", "\n".join(lines))
 
 
 _TEXT = r'''# retheme's configuration.
@@ -203,6 +199,7 @@ _TEXT = r'''# retheme's configuration.
 #   retheme macintosh:look.icons          only its icons
 #   retheme macintosh:look,-look.fonts    the look without the letters; - leaves something out
 #   retheme macintosh:-wallpaper          everything but the wallpaper
+#   retheme mine@-1:look.colors           only the colours, as they were one version ago
 #   retheme mine:all                      everything, whatever the rules below say
 #   retheme macintosh win95:icons mine:panels
 #                                         several, one on top of the other: the last one that
@@ -216,7 +213,8 @@ _TEXT = r'''# retheme's configuration.
 #
 #   retheme save myfonts:look.fonts
 #
-# Only a part you name on the command line (retheme win95:fonts) wins over these.
+# Only a part you name on the command line (retheme win95:fonts) wins over these. A theme can be
+# given with a version, too (mine@9c41); without one, it is always the newest.
 #
 #     always = ["myfonts", "mine:look.pointer.size"]
 
@@ -271,7 +269,7 @@ _TEXT = r'''# retheme's configuration.
 #     [[load]]
 #     themes = "backup-new"
 #     include = ["all"]
-@OLD@
+
 
 # ---- [[save]] --------------------------------------------------------------------------------
 #

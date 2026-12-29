@@ -3,22 +3,25 @@
 from __future__ import annotations
 
 import gettext
-import json
 import os
+import re
 import shutil
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import assets, config, favourites, live, paths, personal, shortcuts
+from retheme import config, favourites, live, paths, personal, shortcuts, state, store
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layers import (
-    Change, Content, Layer, Wallpaper, capture, image_file, personal_values, plan,
+    Change, Content, Layer, Ref, Wallpaper, capture, image_file, personal_values, plan,
     plan_files, plan_menu,
 )  # fmt: skip
 from retheme.parts import APPLETS, PARTS, PERSONAL, within
+from retheme.state import current, loaded, set_loaded, undo_entries, undo_folder
 from retheme.theme import themes
+
+__all__ = ["current", "load", "loaded", "save", "set_loaded", "take", "undo", "undo_entries"]
 
 KEEP_UNDO = 10
 ACCENT = ("General", "accentColorFromWallpaper")
@@ -57,19 +60,10 @@ def take(
 # ------------------------------------------------------------------ undo
 
 
-def _undo_folder() -> Path:
-    return paths.state() / "undo"
-
-
-def undo_entries() -> list[Path]:
-    """Saved states, newest first."""
-    folder = _undo_folder()
-    return sorted((p for p in folder.glob("[0-9]*") if p.is_dir()), reverse=True)
-
-
 def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
     """Keep what loading ``target`` is about to change."""
     s = take("undo", target.parts, wallpapers=wallpapers)
+    store.note_uses(s)
     for part, content in target.parts.items():
         if part not in s.parts and part != "look.wallpaper":
             s.parts[part] = Content()  # the user's own paths, none of which is there yet
@@ -82,10 +76,10 @@ def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
         for name in content.files:  # the same for files
             if name not in s.parts[part].files and not paths.place(name).exists():
                 s.parts[part].files[name] = None
-    s.title = " + ".join(dict.fromkeys(loaded().values()))
-    folder = _undo_folder() / f"{time.time_ns():020d}"
+    s.title = " + ".join(dict.fromkeys(Ref.parse(r).name for r in loaded().values()))
+    folder = undo_folder() / f"{time.time_ns():020d}"
     s.save(folder)
-    write_atomic(folder / LOADED, _dump(loaded()))
+    state.write(folder, loaded())
     for old in undo_entries()[KEEP_UNDO:]:
         shutil.rmtree(old)
 
@@ -94,61 +88,98 @@ def undo(*, restart: bool = True) -> tuple[Layer, Result]:
     entries = undo_entries()
     if not entries:
         raise SwitchError("nothing to undo")
-    s = Layer.load(entries[0])
-    result = load(s, backup=False, force=True, restart=restart)
-    if (entries[0] / LOADED).exists():
-        before = json.loads((entries[0] / LOADED).read_text(encoding="utf-8"))
-    else:  # retheme 0.1 kept the name of the last theme
-        before = {p: s.title for p in s.parts if within(p, "look") and s.title}
-    set_loaded({p: before.get(p) for p in s.parts})
+    s, trouble = store.follow(Layer.load(entries[0]))
+    result = load(s, backup=False, force=True, restart=restart, trouble=trouble)
+    before = state.read(entries[0])
+    # (the wallpaper is not in ``s`` if Plasma was not there to ask)
+    set_loaded({p: before.get(p) for p in (*s.parts, "look.wallpaper")})
     shutil.rmtree(entries[0])
+    store.tidy()
     return s, result
 
 
-# ------------------------------------------------------------------ what is in use
+# ------------------------------------------------------------------ what was changed
 
-LOADED = "loaded.json"
-
-
-def loaded() -> dict[str, str]:
-    """Which theme each part of the desktop came from, as far as retheme loaded it."""
-    try:
-        return json.loads((paths.state() / LOADED).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
-    file = paths.state() / "current"  # until retheme 0.1
-    name = file.read_text().strip() if file.exists() else ""
-    return {p: name for p in PARTS if within(p, "look")} if name else {}
+_KEPT_BY_PLASMA = re.compile(
+    r"ItemGeometries.*|activityId|immutability|lastScreen|shell|PreloadWeight|CurrentPreset"
+    r"|(popup|Dialog)(Width|Height)|knownItems|UserBackgroundHints"
+)
 
 
-def set_loaded(parts: Mapping[str, str | None]) -> None:
-    """Note where these parts are from (None: not from a theme); the others stay."""
-    now = {**loaded(), **parts}
-    write_atomic(paths.state() / LOADED, _dump({p: now[p] for p in PARTS if now.get(p)}))
+def changed(layer: Layer) -> dict[str, list[Change]]:
+    """What is different on the desktop from these parts, except for what Plasma rearranges by
+    itself."""
+    out: dict[str, list[Change]] = {}
+    desktops = _desktops(layer)
+    now = KFile.read(paths.config() / "kdeglobals").get(*ACCENT)
+    follows = now == layer.value("kdeglobals", *ACCENT) == "true"
+    for change in (*plan(layer)[0], *plan_files(layer), *plan_menu(layer)):
+        if not _by_itself(change, desktops, follows):
+            out.setdefault(change.part, []).append(change)
+    if layer.wallpapers and live.running(live.PLASMA[0]):
+        folder = layer.parts["look.wallpaper"].folder
+        want = {str(image_file(w)).rstrip("/") for w in layer.wallpapers}
+        want |= {str(folder / w.copy) for w in layer.wallpapers if w.copy and folder}
+        for w in live.wallpapers():
+            if (at := str(image_file(w)).rstrip("/")) not in want:
+                out.setdefault("look.wallpaper", []).append(
+                    Change("wallpaper", "", f"screen {w.screen}", at, min(want), "look.wallpaper"))  # fmt: skip
+    return out
 
 
-def _dump(value: object) -> bytes:
-    return (json.dumps(value, indent=1, ensure_ascii=False) + "\n").encode()
+def _desktops(layer: Layer) -> set[str]:
+    """The layout's groups for desktops, not panels, in the theme and now."""
+    if "panels" not in layer.parts:
+        return set()
+    now = KFile.read(paths.config() / APPLETS)
+    both = (layer.parts["panels"].settings.get(APPLETS, {}), {g: now.items(g) for g in now.groups()})
+    return {g for groups in both for g, keys in groups.items() if g.count("][") == 1
+            and keys.get("plugin") != "org.kde.panel" and "plugin" in keys}  # fmt: skip
 
 
-def current() -> str:
-    """The theme most of the look came from ("" if none): that of its colours."""
-    return loaded().get("look.colors", "")
+def _by_itself(change: Change, desktops: set[str], follows: bool) -> bool:
+    """Whether Plasma may have changed this. (The wallpaper is a part of its own.) ``follows``:
+    the accent colour is taken from the wallpaper, now and in the theme."""
+    if change.part == "look.colors":
+        return follows and change.file == "kdeglobals"
+    if change.part != "panels":
+        return False
+    if change.file == APPLETS and "][Applets][" not in change.group:
+        if "][".join(change.group.split("][")[:2]) in desktops:
+            return True
+    return bool(_KEPT_BY_PLASMA.fullmatch(change.key)) or {change.old, change.new} == {None, ""}
+
+
+def save(name: str, parts: Iterable[str]) -> tuple[Layer, bool]:
+    """Keep these parts of the desktop as a theme: what is still as another theme left it by
+    pointing there. Returns it, and whether that made a new version."""
+    s = take(name, parts)
+    if not s.parts:
+        raise SwitchError("there is nothing to save")
+    s.date = ""
+    store.link(s, changed)
+    store.note_uses(s)
+    new = store.add(s)
+    set_loaded(dict.fromkeys(s.parts, str(s.ref)))
+    store.tidy()
+    return s, new
 
 
 # ------------------------------------------------------------------ loading
 
 
 def load(
-    s: Layer, *, backup: bool = True, force: bool = False, restart: bool = True
-) -> Result:
-    """Load every part in ``s`` (choose with ``Layer.only``). Raises
-    :class:`SwitchError` before changing anything if something it needs is missing
-    (``force``: only warns). ``restart``: restart Plasma if fonts changed."""
-    lacking = assets.missing(s)
-    if lacking and not force:
-        raise SwitchError("not installed: " + "; ".join(lacking))
-    warnings = [f"not installed: {x}" for x in lacking]
+    s: Layer, *, backup: bool = True, force: bool = False, restart: bool = True,
+    trouble: Iterable[store.Trouble] = (),
+) -> Result:  # fmt: skip
+    """Load every part in ``s`` (choose with ``Layer.only``, then ``store.follow``, which also
+    finds the ``trouble``). Raises :class:`SwitchError` before changing anything if something it
+    needs is missing (``force``: only warns). ``restart``: restart Plasma if fonts changed."""
+    trouble = [*trouble, *store.missing(s)]
+    if any(t.kind == "error" for t in trouble) and not force:
+        raise SwitchError("; ".join(t.text for t in trouble if t.kind == "error"))
+    warnings = list(dict.fromkeys(t.text for t in trouble))
+    reread = any(n.startswith("data/konsole/") for n in store.provide(s))
     plasma = live.running(live.PLASMA[0])
     # asked for now: a new panel layout brings its own wallpaper along
     present = live.wallpapers() if plasma else []
@@ -184,7 +215,7 @@ def load(
 
     if rearrange and present and "look.wallpaper" not in s.parts:
         s = replace(s, parts={**s.parts, "look.wallpaper": Content(wallpapers=present)})
-    warnings += _tell(s, changes, restart and not rearrange)
+    warnings += _tell(s, changes, restart and not rearrange, reread)
     if rearrange and plasma:
         warnings += _check_panels(s)
     if ask_kwin:
@@ -200,6 +231,7 @@ def load(
         raise SwitchError(f"{len(left)} settings did not stick: {names}")
     if backup:
         set_loaded({p: content.theme for p, content in s.parts.items() if content.theme})
+        store.tidy()
     return Result(changes + files + menu, warnings)
 
 
@@ -306,8 +338,9 @@ def _set_shortcuts(changes: list[Change]) -> list[str]:
     return warnings
 
 
-def _tell(s: Layer, changes: list[Change], restart: bool) -> list[str]:
-    """Have the running desktop pick up the changes; problems come back as warnings."""
+def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool) -> list[str]:
+    """Have the running desktop pick up the changes; problems come back as warnings.
+    ``reread``: a Konsole profile has other content under the same name."""
     warnings: list[str] = []
 
     def attempt(what: str, action, *args) -> None:
@@ -350,16 +383,17 @@ def _tell(s: Layer, changes: list[Change], restart: bool) -> list[str]:
         attempt("pointer", live.notify_global, live.CURSOR)
     attempt("KWin", live.reconfigure_kwin)
     if "look.apps.konsole" in s.parts:
-        attempt("terminals", _terminals, changes)
+        attempt("terminals", _terminals, changes, reread)
     return warnings
 
 
 PROFILE = ("Desktop Entry", "DefaultProfile")
 
 
-def _profile_names(file: str | None) -> list[str]:
-    """What Konsole may call its default profile, given the user's setting for it."""
-    if not file:  # the distribution's choice
+def _profile_names(file: str | None, built_in: bool = False) -> list[str]:
+    """What Konsole may call its default profile, given the user's setting for it, or the one
+    that is built in."""
+    if not file and not built_in:  # the distribution's choice
         folders = os.environ.get("XDG_CONFIG_DIRS", "/etc/xdg").split(":")
         found = (KFile.read(Path(d) / "konsolerc").get(*PROFILE) for d in folders if d)
         file = next(filter(None, found), None)
@@ -374,13 +408,15 @@ def _profile_names(file: str | None) -> list[str]:
     return list(dict.fromkeys((*names, "Built-in")))
 
 
-def _terminals(changes: list[Change]) -> None:
+def _terminals(changes: list[Change], reread: bool = False) -> None:
     """Give open terminals the new default profile, except those with one of the user's
-    choice: neither the previous default nor a theme's."""
+    choice: neither the previous default nor a theme's. ``reread``: also those that have it
+    already, by way of another one, as only a change makes them read it."""
     file = paths.config() / "konsolerc"
     new = KFile.read(file).get(*PROFILE)
     names = _profile_names(new)
-    replaced = {t.name for t in themes().values()}
+    ours = {t.name for t in themes().values()}
+    replaced = set(ours)
     for c in changes:
         if (c.file, c.group, c.key) == ("konsolerc", *PROFILE):
             replaced |= set(_profile_names(c.old))
@@ -388,7 +424,11 @@ def _terminals(changes: list[Change]) -> None:
     for terminal in live.terminals():
         try:
             now = terminal.profile()
-            if now in replaced and now not in names and not any(map(terminal.set_profile, names)):
+            by_way = _profile_names(None, built_in=True)
+            again = reread and now in names and now in ours and any(map(terminal.set_profile, by_way))
+            if (again or (now in replaced and now not in names)) and not any(
+                map(terminal.set_profile, names)
+            ):
                 failed.add(terminal.service)
         except live.BusError:
             failed.add(terminal.service)  # closed just now, or busy

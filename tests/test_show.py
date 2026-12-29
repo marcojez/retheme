@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from retheme import assets, cli, config, install, paths, show
+from retheme import assets, cli, config, install, show, store
 from retheme.kconfig import KFile
 from retheme.layers import capture
 from retheme.parts import APPLETS, GROUPS, PARTS
@@ -34,7 +34,7 @@ def test_everything_can_be_shown(desktop, capsys):
     text = out(capsys, "show", "mine")
     for part in capture("x", PARTS).parts:
         assert part.rpartition(".")[2] in text
-    assert "1 panel: bottom" in text and "1 icon of single programs" in text
+    assert "1 panel: bottom" in text and "retheme check mine" in text
     assert "font “Gone Sans” is not installed" in text and "✗ " in text
     assert "\x1b" not in text, "no colours in a pipe"
 
@@ -72,9 +72,9 @@ def test_status_names_what_was_changed(desktop, capsys):
     assert "look.fonts.fixed: 1 change since mine" in text and "not set → Mono,9" in text
     data = json.loads(out(capsys, "status", "--json"))
     assert data["changed"]["look.fonts.fixed"][0]["now"] == "Mono,9"
-    cli.main(["delete", "mine"])
+    cli.main(["remove", "mine", "--force"])
     capsys.readouterr()
-    assert "there is no theme of that name any more" in out(capsys, "status")
+    assert "this version is gone" in out(capsys, "status")
 
 
 def test_help(home, capsys):
@@ -105,7 +105,7 @@ def test_config_shows_what_its_rules_do(desktop, capsys):
     text = out(capsys, "config")
     assert str(config.file()) in text.replace("\n", "")
     assert "always on top: mine:icons" in text and "now: mine" in text
-    assert "matches none of your themes now" in text and "~/gone  ! not there" in text
+    assert "matches none of your themes now" in text and "gone is not there" in text
     assert "mine  look.fonts" in text
 
 
@@ -137,7 +137,7 @@ def test_a_missing_library_is_explained(home, monkeypatch):
     monkeypatch.setattr(builtins, "__import__", without)
     with pytest.raises(SystemExit, match="pipx inject retheme rich"):
         cli.main(["list"])
-    assert not paths.snapshots().exists()
+    assert store.names() == []
 
 
 def test_what_plasma_changes_by_itself_is_no_change(desktop, capsys):

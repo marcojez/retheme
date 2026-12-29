@@ -8,6 +8,7 @@ from dataclasses import dataclass, field, replace
 from importlib import resources
 
 from retheme.colour import BLACK, WHITE, contrast, is_dark, legible, luminance, mix
+from retheme.paths import VERSION
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,14 @@ class Theme:
 
     @property
     def asset(self) -> str:
-        """Name of the theme's Kvantum, Aurorae, Plasma, wallpaper and Konsole parts."""
+        """Name of the theme's Kvantum, Aurorae, Plasma and wallpaper parts. ``VERSION`` is
+        replaced once the version is known, which is made from all of them."""
+        return f"{self.terminal}-{VERSION}"
+
+    @property
+    def terminal(self) -> str:
+        """Name of its Konsole profile: the same in every version, as open windows only know
+        the profiles that were there when they started."""
         return f"Retheme-{self.id}"
 
     @property
@@ -95,12 +103,16 @@ class Theme:
 
     @property
     def scheme(self) -> str:
+        return f"{self.plain_scheme}-{VERSION}"
+
+    @property
+    def plain_scheme(self) -> str:
         return "Retheme" + "".join(w.capitalize() for w in self.id.split("_"))
 
     @property
     def package(self) -> str:
         """The Global Theme's package name."""
-        return f"org.retheme.{self.id}"
+        return f"org.retheme.{self.id}-{VERSION}"
 
     @property
     def dark(self) -> bool:

@@ -1,17 +1,15 @@
 """Themes on top of each other, and what stays the user's own."""
 
-import json
 import sqlite3
 
 import pytest
 
 from retheme import (
-    assets, choose, cli, config, favourites, install, live, paths, personal, switch,
+    choose, cli, config, favourites, live, paths, personal, store, switch,
 )  # fmt: skip
 from retheme.kconfig import KFile
 from retheme.layers import Content, Layer, capture, plan
 from retheme.parts import APPLETS, PARTS, PERSONAL, UnknownPart, part_of, phrase, resolve, summary, within
-from retheme.theme import themes
 
 LAYOUT = """\
 [Containments][1]
@@ -68,7 +66,7 @@ def desktop(home, monkeypatch):
     (folder / "kdeglobals").write_text("[General]\nColorScheme=Mine\nfont=Mine,10\n\n"
                                        "[Icons]\nTheme=mine\n")  # fmt: skip
     (folder / "kwinrc").write_text("[Windows]\nFocusPolicy=ClickToFocus\n")
-    monkeypatch.setattr(assets, "missing", lambda s, fonts=True: [])
+    monkeypatch.setattr(store, "missing", lambda layer, have=None: [])
     return folder
 
 
@@ -78,8 +76,12 @@ def theme(name, **parts):
              "font": ("look.fonts.interface", "General")}  # fmt: skip
     layer = Layer(name, {where[k][0]: Content({"kdeglobals": {where[k][1]: v}})
                          for k, v in parts.items()})  # fmt: skip
-    layer.save(paths.snapshots() / name)
+    store.add(layer)
     return layer
+
+
+def came():
+    return {part: ref.partition("@")[0] for part, ref in switch.loaded().items()}
 
 
 def globals_(desktop):
@@ -106,7 +108,7 @@ def three(desktop):
 def test_the_last_theme_with_a_part_wins(three):
     cli.main(["a", "b"])
     assert globals_(three) == ("A", "b", "B,10")
-    assert switch.loaded() == {"look.colors": "a", "look.icons": "b", "look.fonts.interface": "b"}
+    assert came() == {"look.colors": "a", "look.icons": "b", "look.fonts.interface": "b"}
     cli.main(["undo"])
     assert globals_(three) == ("Mine", "mine", "Mine,10") and switch.loaded() == {}
 
@@ -121,13 +123,13 @@ def test_a_part_a_theme_lacks_stays(three):
 def test_together_is_the_same_as_one_after_another(three, names):
     before = {p.name: p.read_text() for p in three.iterdir() if p.is_file()}
     cli.main(names)
-    together, came = globals_(three), switch.loaded()
+    together, sources = globals_(three), switch.loaded()
     assert len(switch.undo_entries()) == 1
     cli.main(["undo"])
     assert {p.name: p.read_text() for p in three.iterdir() if p.is_file()} == before
     for name in names:
         cli.main([name])
-    assert (globals_(three), switch.loaded()) == (together, came)
+    assert (globals_(three), switch.loaded()) == (together, sources)
 
 
 def test_leftovers_of_a_part_go(three):
@@ -147,8 +149,8 @@ def test_always_goes_on_top_but_below_what_is_named(three):
     assert globals_(three) == ("A", "b", "B,10")
     cli.main(["a", "c:icons"])
     assert globals_(three) == ("A", "c", "B,10")
-    with pytest.raises(SystemExit, match="is in “always”"):
-        cli.main(["delete", "b"])
+    with pytest.raises(SystemExit, match="b@[0-9a-f]{7} is needed by .*“always” in the config"):
+        cli.main(["remove", "b"])
     config.file().write_text('always = ["gone"]\n')
     with pytest.raises(SystemExit, match="always: no theme called gone"):
         cli.main(["a"])
@@ -208,10 +210,10 @@ def test_defaults_belong_to_the_part_they_are_the_default_for():
 
 def test_a_saved_layout_has_no_launchers(desktop):
     cli.main(["save", "mine"])
-    text = (paths.snapshots() / "mine/theme.json").read_text()
+    text = (store.newest("mine").folder / "theme.json").read_text()
     assert "one.desktop" not in text and "clipboard" not in text and "groupingStrategy" in text
     cli.main(["save", "work:launchers"])
-    assert list(Layer.load(paths.snapshots() / "work").parts) == ["launchers.taskbar"]
+    assert list(store.newest("work").parts) == ["launchers.taskbar"]
 
 
 def test_pinned_programs_stay_when_another_layout_comes(desktop):
@@ -262,81 +264,6 @@ def test_a_set_of_launchers(desktop):
     assert "work.desktop" in next(iter(pins(desktop).values()))
     assert KFile.read(desktop / APPLETS).get("Containments][2][Applets][3][Configuration][General",
                                              "groupingStrategy") == "0"  # fmt: skip
-
-
-# ------------------------------------------------------------------ what retheme 0.1 saved
-
-
-def old_snapshot(folder, name, **over):
-    data = {
-        "format": 1, "name": name, "kind": "snapshot", "title": name, "complete": True,
-        "package": "org.kde.breeze.desktop", "wallpapers": [], "files": {"apps": {}},
-        "parts": {
-            "look": {"kdeglobals": {"General": {"ColorScheme": "Old", "font": "Old,10"},
-                                    "WM": {"activeFont": "Old,10", "activeBackground": "1,1,1"}},
-                     "kwinrc": {"org.kde.kdecoration2": {"theme": "x", "ShowToolTips": "false"}}},
-            "panels": {APPLETS: {g: dict(KFile(LAYOUT).items(g)) for g in KFile(LAYOUT).groups()}},
-            "windows": {"kwinrc": {"Windows": {"FocusPolicy": "FocusUnderMouse"}}},
-            "shortcuts": {}, "apps": {},
-        },
-    } | over  # fmt: skip
-    (folder / name).mkdir(parents=True)
-    (folder / name / "snapshot.json").write_text(json.dumps(data))
-
-
-def test_an_old_snapshot_is_a_theme(desktop, capsys):
-    old_snapshot(paths.snapshots(), "old")
-    s = choose.find("old")
-    assert s.origin == "snapshot" and s.parts["look.colors"].package == "org.kde.breeze.desktop"
-    assert s.parts["look.fonts.titles"].settings == {"kdeglobals": {"WM": {"activeFont": "Old,10"}}}
-    assert "look.icons" in s.parts, "it had none, and that is known"
-    assert s.parts["windows.other"].settings == {
-        "kwinrc": {"org.kde.kdecoration2": {"ShowToolTips": "false"}}}  # fmt: skip
-    assert personal.programs(s.parts["launchers.taskbar"].personal)[0] == "applications:one.desktop"
-    (desktop / APPLETS).write_text(LAYOUT.replace("one.desktop", "new.desktop"))
-    cli.main(["old"])
-    assert globals_(desktop) == ("Old", None, "Old,10")
-    assert KFile.read(desktop / "kwinrc").get("Windows", "FocusPolicy") == "ClickToFocus"
-    assert "new.desktop" in next(iter(pins(desktop).values()))
-    assert 'themes = \'old\'\ninclude = ["look", "panels"]' in config.file().read_text()
-    cli.main(["old:windows"])
-    assert KFile.read(desktop / "kwinrc").get("Windows", "FocusPolicy") == "FocusUnderMouse"
-
-
-def test_an_old_look_alone_leaves_the_rest(desktop):
-    old_snapshot(paths.snapshots(), "old", parts={"look": {}})
-    parts = choose.find("old").parts
-    assert parts and all(within(p, "look") for p in parts)
-
-
-def test_an_old_undo_step_works(desktop):
-    old_snapshot(paths.state() / "undo", "00000000000000000001")
-    (paths.state() / "current").write_text("win95\n")
-    assert switch.current() == "win95"
-    cli.main(["undo"])
-    assert globals_(desktop)[0] == "Old" and switch.undo_entries() == []
-
-
-def test_themes_installed_by_an_old_version(desktop, quick_wallpapers):
-    t = themes()["win95"]
-    install.install(t)
-    new = choose.find("win95")
-    file = paths.installed() / "win95/theme.json"
-    settings = {}
-    for content in new.parts.values():
-        for f, groups in content.settings.items():
-            for g, keys in groups.items():
-                settings.setdefault(f, {}).setdefault(g, {}).update(keys)
-    file.with_name("snapshot.json").write_text(json.dumps({
-        "format": 1, "name": "win95", "kind": "theme", "title": t.name, "complete": False,
-        "package": t.package, "parts": {"look": settings}, "files": {},
-        "wallpapers": [vars(w) for w in new.wallpapers]}))  # fmt: skip
-    file.unlink()
-    old = choose.find("win95")
-    assert old.origin == "builtin" and list(old.parts) == list(new.parts)
-    assert plan(old)[0] == plan(new)[0]
-    install.install(t)
-    assert file.exists() and not file.with_name("snapshot.json").exists()
 
 
 def test_saving_and_loading_changes_nothing(desktop):
@@ -392,4 +319,4 @@ def test_the_menus_favourites_are_a_part(menu):
 
 def test_without_a_database_there_are_no_favourites_to_save(desktop):
     cli.main(["save", "x:all"])
-    assert "launchers.menu" not in Layer.load(paths.snapshots() / "x").parts
+    assert "launchers.menu" not in store.newest("x").parts

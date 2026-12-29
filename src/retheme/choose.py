@@ -1,14 +1,13 @@
-"""From what is typed to what is loaded: ``macintosh win95:look.icons,-look.pointer``."""
+"""From what is typed to what is loaded: ``macintosh win95@9c41:look.icons,-look.pointer``."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
 
-from retheme import config, paths
-from retheme.layers import FILE, OLD_FILE, Layer, stack
+from retheme import config, store
+from retheme.layers import Layer, stack
 from retheme.parts import UnknownPart, expand
 
 NAME = re.compile(r"\w[\w .+-]*")
@@ -27,12 +26,14 @@ class Chosen:
     named: bool  # its parts were named, instead of left to the configuration
     left_out: list[str] = field(default_factory=list)
     rules: list[config.Choice] = field(default_factory=list)
+    trouble: list[store.Trouble] = field(default_factory=list)
 
 
-def split(text: str) -> tuple[str, str | None]:
-    """The theme's name, and the text after the colon."""
-    name, colon, parts = text.partition(":")
-    return name.strip(), parts if colon else None
+def split(text: str) -> tuple[str, str | None, str | None]:
+    """The theme's name, the version after the @, and the parts after the colon."""
+    theme, colon, parts = text.partition(":")
+    name, at, version = theme.partition("@")
+    return name.strip(), version.strip() if at else None, parts if colon else None
 
 
 def pick(text: str, available: Iterable[str]) -> list[str]:
@@ -56,40 +57,40 @@ def pick(text: str, available: Iterable[str]) -> list[str]:
 # ------------------------------------------------------------------ finding themes
 
 
-def folders() -> dict[str, Path]:
-    """Every theme that can be loaded, and where it is."""
-    found = {}
-    for top in (paths.snapshots(), paths.installed()):
-        for folder in sorted(top.glob("[!.]*")):
-            if (folder / FILE).exists() or (folder / OLD_FILE).exists():
-                found[folder.name] = folder
-    return found
-
-
-def find(name: str) -> Layer:
-    folder = folders().get(name)
-    if folder:
-        return Layer.load(folder)
+def find(name: str, version: str | None = None) -> Layer:
     from retheme.theme import themes
 
-    if name in themes():
+    if name in themes() and not store.newest(name):
         raise ChoiceError(f"{name} is not installed; run: retheme install {name}")
-    raise ChoiceError(f"no theme called {name}; see: retheme list")
+    try:
+        return store.find(name, version)
+    except store.StoreError as error:
+        raise ChoiceError(f"{error}" if store.newest(name) else f"{error}; see: retheme list") from None
 
 
 def choose(text: str, settings: config.Config) -> Chosen:
-    name, parts = split(text)
-    layer = find(name)
+    """The theme with the parts to load. Parts it takes from others are filled in."""
+    name, version, parts = split(text)
+    layer = find(name, version)
+    left_out: list[str] = []
+    rules: list[config.Choice] = []
     if parts is not None:
-        try:
-            wanted = pick(parts, layer.parts)
-        except ChoiceError as error:
-            reason = str(error)
-            raise ChoiceError(f"{name} {reason}" if reason.startswith("has ") else reason) from None
-        return Chosen(text, layer.only(wanted), True)
-    wanted = settings.chosen("load", name, layer.origin, layer.parts)
-    return Chosen(text, layer.only(wanted), False, [p for p in layer.parts if p not in wanted],
-                  settings.matching("load", name, layer.origin))  # fmt: skip
+        wanted = only(name, parts, layer.parts)
+    else:
+        wanted = settings.chosen("load", name, layer.origin, layer.parts)
+        left_out = [p for p in layer.parts if p not in wanted]
+        rules = settings.matching("load", name, layer.origin)
+    full, trouble = store.follow(layer.only(wanted))
+    return Chosen(text, full, parts is not None, left_out, rules, trouble)
+
+
+def only(name: str, parts: str, available: Iterable[str]) -> list[str]:
+    """:func:`pick`, with the theme's name in the error."""
+    try:
+        return pick(parts, available)
+    except ChoiceError as error:
+        reason = str(error)
+        raise ChoiceError(f"{name} {reason}" if reason.startswith("has ") else reason) from None
 
 
 def merge(texts: Iterable[str], settings: config.Config) -> tuple[Layer, list[Chosen]]:

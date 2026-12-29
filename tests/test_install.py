@@ -1,9 +1,10 @@
 import subprocess
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from retheme import assets, cli, install, paths
-from retheme.layers import Layer
+from retheme import cli, config, install, paths, store
 from retheme.theme import themes
 
 
@@ -12,75 +13,97 @@ def everything(home):
             and ".uuid" not in p.name}  # fmt: skip
 
 
-def test_uninstall_leaves_nothing(home, quick_wallpapers):
+def lacking(v):
+    return [t.text for t in store.missing(v, {})]
+
+
+def ours(v):
+    return [m for m in lacking(v) if "etheme" in m and not m.startswith("font")]
+
+
+def test_removing_leaves_nothing(home, quick_wallpapers):
     for name in themes():
         install.install(themes()[name])
-    assert install.installed() == sorted(themes())
-    install.uninstall("win95")
+    assert install.installed() == list(themes())
+    cli.main(["remove", "win95"])
     # the other themes keep the fonts and the font rule they share
     assert (home / ".config/fontconfig/conf.d/99-retheme.conf").exists()
-    cli.main(["uninstall"])
-    assert everything(home) == set()
+    assert not list((home / ".config/Kvantum").glob("Retheme-win95*"))
+    cli.main(["remove", "--builtin"])
+    assert everything(home) <= {paths.data() / "retheme/placed.json", config.file()}
+    assert store.register() == {} and not list(paths.themes().iterdir())
 
 
-def test_reinstall_is_an_update(home, quick_wallpapers):
+def test_reinstall_repairs(home, quick_wallpapers):
     t = themes()["grid"]
-    install.install(t)
+    v, new = install.install(t)
+    assert new
     before = everything(home)
-    stale = home / ".config/Kvantum/Retheme-grid/Retheme-grid.svg"
+    stale = home / f".config/Kvantum/Retheme-grid-{v.hash[:7]}/Retheme-grid-{v.hash[:7]}.svg"
     stale.write_text("old")
-    install.install(t)
+    assert install.install(t)[1] is False
     assert everything(home) == before
     assert stale.read_text() != "old"
 
 
-def test_renamed_shared_files_leave_nothing_behind(home, quick_wallpapers, monkeypatch):
-    both = [n for n in ("win95", "lcars") if themes()[n].recipe.fonts]
-    with monkeypatch.context() as earlier:
-        earlier.setattr(install.fontconfig, "FILE", "60-retheme.conf")
-        for name in both:
-            install.install(themes()[name])
-    old = home / ".config/fontconfig/conf.d/60-retheme.conf"
-    for name in both:
-        assert old.exists()  # while another theme still counts on it
-        install.install(themes()[name])
-    assert not old.exists()
-    assert old.with_name("99-retheme.conf").exists()
+def test_names_and_texts_mention_the_version(home, quick_wallpapers):
+    for name in ("amiga", "apple2", "win95"):
+        v, _ = install.install(themes()[name])
+        assert store.damage(v) == []
+        for path in (p for p in v.folder.rglob("*") if p.is_file() and p.name != "theme.json"):
+            content = path.read_bytes()
+            assert b"@VERSION@" not in content and "@VERSION@" not in str(path)
+            if b"Retheme-" + name.encode() in content and "konsole" not in str(path):
+                assert f"-{v.hash[:7]}".encode() in content, path
+        assert lacking(store.follow(v)[0]) == [] or all(
+            "font" in x or "icon" in x or "pointer" in x for x in lacking(v))  # fmt: skip
+
+
+def test_an_update_goes_beside_the_version_in_use(home, quick_wallpapers, monkeypatch, complete):
+    t = themes()["win95"]
+    old, _ = install.install(t)
+    cli.main(["win95"])
+    profile = home / ".local/share/konsole/Retheme-win95.profile"
+    before = profile.read_text()
+    with monkeypatch.context() as later:
+        later.setattr(install.konsole, "profile", lambda t: "[General]\nName=New\n")
+        new, _ = install.install(t)
+    schemes = lambda: {p.name for p in (home / ".local/share/color-schemes").iterdir()}  # noqa: E731
+    both = {f"RethemeWin95-{v.hash[:7]}.colors" for v in (old, new)}
+    assert schemes() == both and profile.read_text() == before, "the desktop still uses the old one"
+    cli.main(["win95"])
+    assert schemes() == {f"RethemeWin95-{new.hash[:7]}.colors"} and "New" in profile.read_text()
+    cli.main([f"win95@{old.hash[:7]}"])
+    assert schemes() == both and profile.read_text() == before
+    cli.main(["undo"])
+    assert schemes() == {f"RethemeWin95-{new.hash[:7]}.colors"} and "New" in profile.read_text()
 
 
 def test_never_replaces_a_foreign_file(home, quick_wallpapers):
-    theirs = home / ".local/share/color-schemes/RethemeGrid.colors"
+    theirs = home / ".local/share/konsole/Retheme-grid.profile"
     theirs.parent.mkdir(parents=True)
     theirs.write_text("mine")
-    with pytest.raises(install.InstallError, match="not retheme's"):
+    with pytest.raises(store.StoreError, match="not retheme's"):
         install.install(themes()["grid"])
     assert everything(home) == {theirs}
     assert theirs.read_text() == "mine"
 
 
 def test_missing_parts_are_found(home, quick_wallpapers):
-    t = themes()["win95"]
-    install.install(t)
-    s = Layer.load(paths.installed() / "win95")
-    assert not any("Retheme-" in m or "org.retheme" in m for m in assets.missing(s, fonts=False))
-    install._remove({str(home / ".local/share/aurorae/themes/Retheme-win95" / f)
-                     for f in ("decoration.svg", *(f"{b}.svg" for b in ("close", "help")))})
-    (home / ".local/share/color-schemes/RethemeWin95.colors").unlink()
-    assert "colour scheme “RethemeWin95”" in assets.missing(s, fonts=False)
+    v, _ = install.install(themes()["win95"])
+    whole = store.follow(v)[0]
+    assert not ours(whole)
+    own = replace(whole, parts={p: replace(c, uses=[]) for p, c in whole.parts.items()})
+    store.delete(paths.place(n) for n in store.register() if "aurorae" in n or "color-schemes" in n)
+    assert not ours(whole), "retheme can put them back"
+    name = f"RethemeWin95-{v.hash[:7]}"
+    assert f"colour scheme “{name}” is not installed" in lacking(own)
 
 
-def test_looks_saved_with_the_old_title_bars_still_load(home, quick_wallpapers):
-    """These had Aurorae's before their titles got a box."""
-    for name in ("macintosh", "amiga", "atari_st"):
-        t = themes()[name]
-        install.install(t)
-        s = Layer.load(paths.installed() / name)
-        assert not any("title bar" in m for m in assets.missing(s, fonts=False))
-        chosen = s.parts["look.titlebars.style"].settings["kwinrc"]["org.kde.kdecoration2"]
-        chosen |= {"library": "org.kde.kwin.aurorae.v2", "theme": f"__aurorae__svg__{t.asset}"}
-        assert not any("title bar" in m for m in assets.missing(s, fonts=False))
-        chosen |= {"library": "org.kde.kwin.aurorae", "theme": "Gone"}
-        assert "title bar theme “Gone”" in assets.missing(s, fonts=False)
+def test_all_recorded_versions_are_hashes_of_known_themes():
+    for name, versions in install.record().items():
+        assert name in themes() and versions
+        assert all(len(h) == 64 for h in versions)
 
 
 def test_wallpapers_are_pictures(home):
@@ -102,7 +125,7 @@ def test_every_theme_has_previews():
 
 def test_font_files_match_the_recipes(home, quick_wallpapers):
     for t in themes().values():
-        for path in install.shared(t):
+        for path in map(Path, install.fonts(t)):
             if path.suffix == ".ttf":
                 source = str(install.resources.files("retheme").joinpath("data/fonts", path.name))
                 out = subprocess.run(["fc-scan", "-f", "%{family}\n", source], text=True,

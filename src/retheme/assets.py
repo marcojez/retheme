@@ -43,8 +43,9 @@ def _kvantum(name: str) -> Path | None:
     names = dict.fromkeys((name, name.removesuffix("#"), name.removesuffix("Dark")))
     own = (*folders, *(paths.config() / "Kvantum" / n for n in names))
     return next((f for f in own if f.exists()), None) or next(
-        (p for n in names if (p := paths.find_data(f"Kvantum/{n}"))), None
-    )
+        (p for n in names for find in (paths.find_data, paths.find_config)
+         if (p := find(f"Kvantum/{n}"))), None
+    )  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -165,11 +166,6 @@ def needs(s: Layer, *, fonts: bool = True,
         if picture and not w.copy:
             yield Need("wallpaper", str(picture), (picture,) if picture.exists() else (),
                        "look.wallpaper")  # fmt: skip
-
-
-def missing(s: Layer, *, fonts: bool = True) -> list[str]:
-    """What ``s`` needs and the system does not have, in words."""
-    return [str(n) for n in needs(s, fonts=fonts) if not n.found]
 
 
 def extras(s: Layer) -> Iterator[Need]:

@@ -2,7 +2,7 @@
 
 import pytest
 
-from retheme import assets, cli, live, paths, shortcuts, switch
+from retheme import cli, live, paths, shortcuts, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Layer, capture, plan, plan_files
 from retheme.parts import APPLETS, PARTS
@@ -39,6 +39,10 @@ _launch=Ctrl+Alt+T
 """
 
 
+def loaded(part):
+    return switch.loaded().get(part, "").partition("@")[0]
+
+
 @pytest.fixture
 def desktop(home, monkeypatch):
     config = home / ".config"
@@ -51,7 +55,7 @@ def desktop(home, monkeypatch):
         "[Windows]\nFocusPolicy=ClickToFocus\n\n[org.kde.kdecoration2]\ntheme=Breeze\n"
     )
     (config / "kdeglobals").write_text("[KDE]\nSingleClick=false\nwidgetStyle=Breeze\n")
-    monkeypatch.setattr(assets, "missing", lambda s, fonts=True: [])
+    monkeypatch.setattr(store, "missing", lambda layer, have=None: [])
     return config
 
 
@@ -101,11 +105,11 @@ def test_panels_of_another(desktop):
     assert "floating=1" in (desktop / "plasmashellrc").read_text()
     assert "Fusion" in (desktop / "kdeglobals").read_text()
     assert switch.current() == "b"
-    assert switch.loaded()["panels"] == "a"
+    assert loaded("panels") == "a"
     cli.main(["b:panels"])
-    assert switch.loaded()["panels"] == "b"
+    assert loaded("panels") == "b"
     cli.main(["undo"])
-    assert switch.loaded()["panels"] == "a"
+    assert loaded("panels") == "a"
     assert "floating=1" in (desktop / "plasmashellrc").read_text()
     assert switch.current() == "b"
 
@@ -140,7 +144,7 @@ def test_extra_paths(desktop, home):
     (desktop / "retheme").mkdir()
     (desktop / "retheme/extra-paths").write_text("# mine\n~/.vimrc\n~/.config/nothing-there\n")
     cli.main(["save", "a:all"])
-    assert Layer.load(paths.snapshots() / "a").parts["extra"].files.keys() == {"home/.vimrc"}
+    assert store.newest("a").parts["extra"].files.keys() == {"home/.vimrc"}
     (home / ".vimrc").write_text("two")
     cli.main(["load", "a:extra"])
     assert (home / ".vimrc").read_text() == "one"

@@ -1,14 +1,16 @@
 """Exporting snapshots and importing them on another computer (another home)."""
 
+import hashlib
 import io
 import json
 import tarfile
 
 import pytest
 
-from retheme import archive, assets, cli, paths
-from retheme.layers import Content, Layer, Wallpaper, capture
+from retheme import archive, assets, cli, install, paths, store, switch
+from retheme.layers import Content, Wallpaper, capture
 from retheme.parts import PARTS, within
+from retheme.theme import themes
 
 
 def write(path, text="x"):
@@ -60,7 +62,8 @@ def look(tmp_path, monkeypatch, move):
     s = capture("mine", [p for p in PARTS if within(p, "look") or within(p, "apps")])
     s.parts["look.wallpaper"] = Content(wallpapers=[Wallpaper(0, "org.kde.image", {
         "Image": f"file://{write(home / 'Pictures/sea.jpg', 'sea')}"})])  # fmt: skip
-    s.save(paths.snapshots() / "mine")
+    s.date = ""
+    store.add(s)
     return s
 
 
@@ -77,7 +80,7 @@ def test_only_what_the_look_uses_is_packed(look, tmp_path):
     assert "assets/config/Kvantum/Glass/Glass.svg" in inside
     assert "assets/config/Kvantum/Plain/Plain.svg" in inside
     assert "assets/data/fonts/m/MySans.ttf" in inside
-    assert "theme/wallpaper-0.jpg" in inside
+    assert f"themes/mine/{look.hash}/wallpaper-0.jpg" in inside
     assert not any("Unused" in name or "gone" in name for name in inside)
     assert all(not m.uname and not m.uid for m in inside.values())
     assert report.elsewhere == [], "Hack comes with every Plasma"
@@ -106,7 +109,7 @@ def test_links_stay_links_inside_and_become_files_otherwise(look, tmp_path):
 def test_the_home_folder_is_not_given_away(look, tmp_path):
     archive.export(look, tmp_path / "x.retheme")
     with tarfile.open(tmp_path / "x.retheme") as tar:
-        text = tar.extractfile("theme/theme.json").read().decode()
+        text = tar.extractfile(f"themes/mine/{look.hash}/theme.json").read().decode()
     assert f"{tmp_path}/first/" not in text
     assert f"{tmp_path}/first2/x" in text or "Recent" not in text, "another folder, not the home"
 
@@ -117,49 +120,195 @@ def test_another_computer(look, tmp_path, move, capsys):
     assert file.exists()
     move()
     cli.main(["import", str(file), "--name", "theirs"])
-    s = Layer.load(paths.snapshots() / "theirs")
+    s = store.newest("theirs")
+    assert s.hash == look.hash, "the same everywhere"
     assert s.name == "theirs" and s.origin == "imported" and s.value("kdeglobals", "Icons", "Theme") == "Mine-dark"
     assert (paths.data() / "icons/Mine-dark/16/b.svg").read_text() == "a"
     assert (paths.data() / "icons/Mine/16/c.svg").read_text() == "outside"
     assert (paths.config() / "Kvantum/Glass/Glass.svg").exists()
-    assert (paths.snapshots() / "theirs" / s.wallpapers[0].copy).read_text() == "sea"
+    assert (s.folder / s.wallpapers[0].copy).read_text() == "sea"
     assert s.wallpapers[0].config["Image"] == f"file://{tmp_path}/second/Pictures/sea.jpg"
-    assert not [p for p in paths.snapshots().iterdir() if p.name.startswith(".")]
+    assert [p.name for p in paths.themes().iterdir()] == ["theirs"]
     assert not (paths.config() / "kdeglobals").exists(), "importing loads nothing"
-    assert "retheme load theirs" in capsys.readouterr().out
+    assert "Load it with: retheme theirs" in capsys.readouterr().out
 
 
 def test_what_is_there_already_is_kept(look, tmp_path, move):
     archive.export(look, tmp_path / "x.retheme")
     move()
     own = write(paths.data() / "icons/Mine/index.theme", "their own")
-    report = archive.restore(tmp_path / "x.retheme", "mine")
+    report = archive.restore(tmp_path / "x.retheme")
     assert own.read_text() == "their own" and not (own.parent / "16").exists()
     assert report.kept == ["data/icons/Mine"]
-    with pytest.raises(SystemExit, match="exists already"):
-        cli.main(["import", str(tmp_path / "x.retheme")])
-    cli.main(["import", str(tmp_path / "x.retheme"), "--force"])
+    again = archive.restore(tmp_path / "x.retheme")
+    assert any("mine@" in x for x in again.kept) and len(store.versions("mine")) == 1
 
 
-def test_rethemes_own_themes_are_installed_not_packed(tmp_path, move, quick_wallpapers,
-                                                      monkeypatch):  # fmt: skip
-    from retheme.install import install, installed
-    from retheme.switch import load
-    from retheme.theme import themes
-
+@pytest.fixture
+def with_amiga(tmp_path, move, quick_wallpapers, complete):
+    """A theme that is mostly amiga, in the first home."""
     move("first")
-    monkeypatch.setattr(assets, "font_files", lambda: {"Selawik": [], "Hack": []})
-    t = themes()["win95"]
-    install(t)
-    load(Layer.load(paths.installed() / "win95"), force=True)
-    s = capture("mine", [p for p in PARTS if within(p, "look")])
-    s.save(paths.snapshots() / "mine")
-    report = archive.export(s, tmp_path / "x.retheme")
-    assert report.themes == ["win95"]
-    assert not any("Retheme" in name for name in members(tmp_path / "x.retheme"))
+    install.install(themes()["amiga"])
+    cli.main(["amiga"])
+    write(paths.config() / "breezerc", "[Common]\nOutlineIntensity=High\n")
+    cli.main(["save", "mine:look"])
+    return store.newest("mine")
+
+
+def test_what_it_depends_on_comes_along(with_amiga, tmp_path, move):
+    amiga = store.newest("amiga")
+    report = archive.export(with_amiga, tmp_path / "x.retheme")
+    assert report.themes == [amiga.ref.short]
+    inside = members(tmp_path / "x.retheme")
+    assert any(n.endswith("/LICENSE-OFL-1.1.txt") for n in inside), "fonts bring their licences"
+    assert not any(n.startswith("assets/") for n in inside)
     move()
-    assert archive.restore(tmp_path / "x.retheme", "mine").themes == ["win95"]
-    assert installed() == ["win95"]
+    report = archive.restore(tmp_path / "x.retheme")
+    assert report.themes == [amiga.ref.short]
+    assert store.names() == ["amiga", "mine"] and store.newest("amiga").origin == "builtin"
+    assert (paths.data() / f"color-schemes/RethemeAmiga-{amiga.hash[:7]}.colors").exists()
+    assert store.damage(store.newest("amiga")) == store.damage(store.newest("mine")) == []
+    cli.main(["mine"])
+    assert switch.current() == "mine"
+    assert install.install(themes()["amiga"])[1] is False, "the same version as is built here"
+
+
+def test_one_of_rethemes_own_themes_can_be_taken_along(with_amiga, tmp_path, move):
+    amiga = store.newest("amiga")
+    cli.main(["export", "amiga", str(tmp_path)])
+    with pytest.raises(SystemExit, match="only be exported as a whole"):
+        cli.main(["export", "amiga:look.colors", str(tmp_path / "y.retheme")])
+    move()
+    with pytest.raises(archive.ArchiveError, match="keeps its name"):
+        archive.restore(tmp_path / "amiga.retheme", "mine")
+    archive.restore(tmp_path / "amiga.retheme")
+    assert store.newest("amiga").hash == amiga.hash and store.names() == ["amiga"]
+
+
+def test_only_some_parts_make_a_theme_of_their_own(with_amiga, tmp_path):
+    cli.main(["export", "mine:look.breeze", str(tmp_path / "x.retheme")])
+    assert not any("amiga" in n for n in members(tmp_path / "x.retheme"))
+    with pytest.raises(archive.ArchiveError, match="another theme called mine"):
+        archive.restore(tmp_path / "x.retheme")
+    archive.restore(tmp_path / "x.retheme", "small")
+    assert list(store.newest("small").parts) == ["look.breeze"]
+
+
+def test_versions_of_the_same_theme_go_together(with_amiga, tmp_path, move):
+    archive.export(with_amiga, tmp_path / "old.retheme")
+    write(paths.config() / "breezerc", "[Common]\nOutlineIntensity=Low\n")
+    cli.main(["save", "mine:look"])
+    archive.export(store.newest("mine"), tmp_path / "new.retheme")
+    move()
+    for name in ("new", "old"):
+        archive.restore(tmp_path / f"{name}.retheme")
+    _, second = store.versions("mine")
+    assert second.hash == with_amiga.hash, "in its place by date"
+
+
+def test_another_theme_of_that_name_is_not_touched(with_amiga, tmp_path, move):
+    archive.export(with_amiga, tmp_path / "x.retheme")
+    move()
+    cli.main(["save", "mine:look.icons"])
+    own = store.newest("mine")
+    with pytest.raises(SystemExit, match="another theme called mine; .* --name"):
+        cli.main(["import", str(tmp_path / "x.retheme")])
+    assert store.names() == ["mine"]
+    cli.main(["import", str(tmp_path / "x.retheme"), "--name", "theirs"])
+    assert [v.hash for v in store.versions("mine")] == [own.hash]
+    assert store.newest("theirs").hash == with_amiga.hash
+
+
+def test_a_dependency_makes_way_for_another_theme_of_its_name(tmp_path, move, complete):
+    move("first")
+    write(paths.config() / "kdeglobals", "[Icons]\nTheme=theirs\n")
+    cli.main(["save", "base:look.icons"])
+    write(paths.config() / "breezerc", "[Common]\nOutlineIntensity=High\n")
+    cli.main(["save", "mine:look.icons,look.breeze"])
+    cli.main(["export", "mine", str(tmp_path)])
+    move()
+    write(paths.config() / "kdeglobals", "[Icons]\nTheme=ours\n")
+    cli.main(["save", "base:look.icons"])
+    report = archive.restore(tmp_path / "mine.retheme")
+    assert report.notes == ["base is another theme here: added as base-for-mine"]
+    mine = store.newest("mine")
+    assert [r.name for r in store.links(mine)] == ["base-for-mine"]
+    assert store.follow(mine)[0].value("kdeglobals", "Icons", "Theme") == "theirs"
+    assert store.newest("base").value("kdeglobals", "Icons", "Theme") == "ours"
+
+
+def tampered(file, change):
+    """The archive with members changed."""
+    with tarfile.open(file) as tar:
+        content = [(m, tar.extractfile(m).read() if m.isreg() else b"") for m in tar.getmembers()]
+    with tarfile.open(file, "w:gz") as tar:
+        for m, data in content:
+            data = change(m.name, data)
+            m.size = len(data)
+            tar.addfile(m, io.BytesIO(data))
+
+
+def test_every_file_is_checked(with_amiga, tmp_path, move):
+    archive.export(with_amiga, tmp_path / "x.retheme")
+    tampered(tmp_path / "x.retheme",
+             lambda name, data: data + b"//" if name.endswith("main.qml") else data)  # fmt: skip
+    move()
+    with pytest.raises(archive.ArchiveError, match=r"damaged: amiga@.*main\.qml"):
+        archive.restore(tmp_path / "x.retheme")
+    assert store.names() == []
+
+
+def test_a_theme_can_only_bring_files_of_its_own(with_amiga, tmp_path, move):
+    """Even if the hash is right, which anyone can work out."""
+    for name in store.newest("amiga").assets:
+        assert archive.OWN.fullmatch(name), name
+    bad = "config/autostart/x.desktop"
+    v = store.newest("mine")
+    v.assets, v.date = {bad: hashlib.sha256(b"x").hexdigest()}, ""
+    store.add(v, {bad: b"x"})
+    archive.export(store.newest("mine"), tmp_path / "x.retheme")
+    move()
+    with pytest.raises(archive.ArchiveError, match="x.desktop, which is not for a theme to bring"):
+        archive.restore(tmp_path / "x.retheme")
+    assert store.names() == []
+
+
+def test_files_made_by_0_1(tmp_path, move, quick_wallpapers, complete):
+    """They only name retheme's themes, whose files had no version in their names."""
+    old = {
+        "format": 1, "name": "mine", "kind": "snapshot", "title": "mine", "complete": True,
+        "package": "org.retheme.amiga", "files": {}, "parts": {"look": {
+            "kdeglobals": {"General": {"ColorScheme": "RethemeAmiga", "font": "Retheme Topaz,12"},
+                           "KDE": {"LookAndFeelPackage": "org.retheme.amiga"}},
+            "konsolerc": {"Desktop Entry": {"DefaultProfile": "Retheme-amiga.profile"}},
+            "Kvantum/kvantum.kvconfig": {"General": {"theme": "Retheme-amiga"},
+                                         "Applications": {"Retheme-amiga-dolphin": "dolphin"}},
+            "kwinrc": {"org.kde.kdecoration2": {"library": "org.kde.kwin.aurorae.v2",
+                                                "theme": "__aurorae__svg__Retheme-amiga"}}}},
+        "wallpapers": [{"screen": 0, "plugin": "org.kde.image", "copy": None, "config": {
+            "Image": "file://@HOME@/.local/share/wallpapers/Retheme-amiga/"}}],
+    }  # fmt: skip
+    about = {"format": 1, "name": "mine", "themes": ["amiga"], "assets": [], "elsewhere": []}
+    with tarfile.open(tmp_path / "x.retheme", "w:gz") as tar:
+        for name, data in (("retheme.json", about), ("snapshot/snapshot.json", old)):
+            info = tarfile.TarInfo(name)
+            info.size = len(json.dumps(data).encode())
+            tar.addfile(info, io.BytesIO(json.dumps(data).encode()))
+    move()
+    report = archive.restore(tmp_path / "x.retheme")
+    v, tag = store.newest("mine"), store.newest("amiga").hash[:7]
+    assert report.themes == ["amiga"] and v.origin == "imported"
+    assert v.value("kdeglobals", "General", "ColorScheme") == f"RethemeAmiga-{tag}"
+    assert v.value("konsolerc", "Desktop Entry", "DefaultProfile") == "Retheme-amiga.profile"
+    kvantum = v.parts["look.controls"].settings["Kvantum/kvantum.kvconfig"]
+    assert kvantum["Applications"] == {f"Retheme-amiga-{tag}-dolphin": "dolphin"}
+    title = v.parts["look.titlebars.style"].settings["kwinrc"]["org.kde.kdecoration2"]
+    assert title == {"library": "org.kde.kwin.aurorae", "theme": f"Retheme-amiga-{tag}"}
+    assert v.wallpapers[0].config["Image"].endswith(f"wallpapers/Retheme-amiga-{tag}/")
+    assert v.parts["look.colors"].package == f"org.retheme.amiga-{tag}"
+    assert [r.name for r in store.links(v)] == ["amiga"]
+    with pytest.raises(archive.ArchiveError, match="another theme called mine"):
+        archive.restore(tmp_path / "x.retheme")
 
 
 def test_themes_and_other_files_are_no_archives(tmp_path, home):
@@ -175,7 +324,8 @@ def test_themes_and_other_files_are_no_archives(tmp_path, home):
                                  "home/.config/x", "data/icons", "other/x"))  # fmt: skip
 def test_an_archive_cannot_write_elsewhere(look, tmp_path, move, bad):
     file = tmp_path / "x.retheme"
-    about = {"format": 2, "name": "x", "themes": [], "elsewhere": [], "assets": [bad]}
+    about = {"format": 2, "name": "x", "themes": [], "elsewhere": [], "assets": [bad],
+             "version": look.hash}
     with tarfile.open(file, "w:gz") as tar:
         for name, text in (("retheme.json", json.dumps(about)), ("theme/theme.json",
                            look.dump()), (f"assets/{bad.replace('..', '_')}", "x")):  # fmt: skip
@@ -184,8 +334,8 @@ def test_an_archive_cannot_write_elsewhere(look, tmp_path, move, bad):
             tar.addfile(info, io.BytesIO(text.encode()))
     move()
     with pytest.raises(archive.ArchiveError, match="no place for themes"):
-        archive.restore(file, "x")
-    assert not (paths.snapshots() / "x").exists()
+        archive.restore(file)
+    assert store.names() == []
 
 
 def test_a_damaged_archive_leaves_nothing_behind(look, tmp_path, move):
@@ -194,16 +344,17 @@ def test_a_damaged_archive_leaves_nothing_behind(look, tmp_path, move):
     (tmp_path / "x.retheme").write_bytes(whole[: len(whole) * 2 // 3])
     move()
     with pytest.raises(archive.ArchiveError):
-        archive.restore(tmp_path / "x.retheme", "x")
-    assert not (paths.data() / "icons").exists() and not list(paths.snapshots().iterdir())
+        archive.restore(tmp_path / "x.retheme")
+    assert not (paths.data() / "icons").exists() and not list(paths.themes().iterdir())
 
 
 def test_title_bars_in_qml_come_along(look, tmp_path, move):
     write(paths.data() / "kwin/decorations/Boxed/contents/ui/main.qml", "Item {}")
     look.parts["look.titlebars.style"].settings["kwinrc"] = {
         "org.kde.kdecoration2": {"library": "org.kde.kwin.aurorae", "theme": "Boxed"}}  # fmt: skip
-    look.save(look.folder)
+    look.date = ""
+    store.add(look)
     archive.export(look, tmp_path / "x.retheme")
     move()
-    archive.restore(tmp_path / "x.retheme", "x")
+    archive.restore(tmp_path / "x.retheme")
     assert (paths.data() / "kwin/decorations/Boxed/contents/ui/main.qml").read_text() == "Item {}"
