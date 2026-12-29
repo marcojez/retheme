@@ -263,15 +263,13 @@ def test_open_terminals_follow_unless_the_user_chose_their_profile(desktop, monk
     # the profile has other colours now: only a detour makes an open terminal read them
     change(None, "Retheme-win95.profile")
     way = []
-    monkeypatch.setattr(FakeTerminal, "set_profile", lambda t, n: way.append((t.now, n)) or n != "Integriert")
-    monkeypatch.setattr(switch, "_profile_names", lambda file, built_in=False: (
-        ["Integriert", "Built-in"] if built_in else ["Windows 95-inspired"]))  # fmt: skip
-    switch._terminals([], reread=True)
+    with monkeypatch.context() as patch:
+        patch.setattr(FakeTerminal, "set_profile",
+                      lambda t, n: way.append((t.now, n)) or n != "Integriert")  # fmt: skip
+        patch.setattr(switch, "_profile_names", lambda file, built_in=False: (
+            ["Integriert", "Built-in"] if built_in else ["Windows 95-inspired"]))  # fmt: skip
+        switch._terminals([], reread=True)
     assert [n for _, n in way] == ["Integriert", "Built-in", "Windows 95-inspired"] * 2
-    monkeypatch.undo()
-    monkeypatch.setenv("HOME", str(desktop))
-    monkeypatch.setenv("XDG_CONFIG_DIRS", f"/nowhere:{tmp_path}")
-    monkeypatch.setattr(live, "terminals", lambda: tabs)
     tabs[:] = [FakeTerminal("House", known=("House",))]  # opened before the theme was installed
     with pytest.raises(live.BusError, match="until reopened"):
         change(None, "Retheme-win95.profile")
