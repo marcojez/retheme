@@ -82,19 +82,17 @@
 
 ## Install
 
-You need **Plasma 6**, **Python 3.11** or newer, **git**, **pipx** and the **Kvantum** style for Qt 6. On
-Debian, Ubuntu and their relatives:
+You need **Plasma 6**, **Python 3.11** or newer, **pipx** and the **Kvantum** style for Qt 6. On Debian,
+Ubuntu and their relatives:
 
 ```sh
-sudo apt install git pipx qt6-style-kvantum
+sudo apt install pipx qt6-style-kvantum
 ```
 
 Elsewhere, look for a package called `kvantum`. Then:
 
 ```sh
-git clone https://github.com/marcojez/retheme.git
-cd retheme
-pipx install .
+pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
 retheme install     # builds the themes, but does not switch to any
 ```
 
@@ -105,6 +103,13 @@ carry on with `retheme install`.
 
 ```sh
 retheme c64
+```
+
+**To update**, fetch the latest version and build the themes again. [What's new?](CHANGELOG.md)
+
+```sh
+pipx upgrade retheme
+retheme install
 ```
 
 <details>
@@ -227,7 +232,9 @@ pipx uninstall retheme
 <summary>Looking inside, or changing something</summary>
 
 - [How it works](docs/design.md), [adding a theme](docs/themes.md) and [the fonts](docs/fonts.md)
-- `pipx install --editable .` runs it straight from this folder.
+- [How changes and releases are made](CONTRIBUTING.md)
+- `git clone https://github.com/marcojez/retheme.git`, then `pipx install --editable .` in that folder,
+  runs it straight from there.
 - `pip install -e '.[dev]'` in a virtual environment, then `python3 -m pytest`, runs the tests. They
   never touch your desktop.
 - The fonts are ready to use. To change one, edit and run `tools/build_fonts.py`; its sources are in
