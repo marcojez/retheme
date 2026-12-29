@@ -156,11 +156,12 @@ def needs(s: Layer, *, fonts: bool = True,
         yield from _fonts(((part, s.value("kdeglobals", group, key)) for part, group, key in (
             ("look.fonts.interface", "General", "font"), ("look.fonts.fixed", "General", "fixed"),
             ("look.fonts.titles", "WM", "activeFont")) if part in s.parts), have)  # fmt: skip
-    layout = s.parts["panels"].settings.get(APPLETS, {}) if "panels" in s.parts else {}
-    for name in sorted({keys["plugin"] or "" for keys in layout.values() if "plugin" in keys}):
-        # containments without their own package (the desktop, the tray) are in Plasma itself
-        if not name.startswith("org.kde."):
-            yield from need("panels", "panel widget", name, _applet)
+    for part, what in (("panels", "panel widget"), ("desktop", "desktop widget")):
+        layout = s.parts[part].settings.get(APPLETS, {}) if part in s.parts else {}
+        for name in sorted({keys["plugin"] or "" for keys in layout.values() if "plugin" in keys}):
+            # containments without their own package (the desktop, the tray) are in Plasma itself
+            if not name.startswith("org.kde."):
+                yield from need(part, what, name, _applet)
     for w in s.wallpapers:
         picture = image_file(w)
         if picture and not w.copy:

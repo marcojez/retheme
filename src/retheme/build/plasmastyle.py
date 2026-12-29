@@ -10,6 +10,7 @@ from dataclasses import replace
 
 from retheme import LICENCE
 from retheme.build import colorscheme
+from retheme.build.panels import MARGIN
 from retheme.build.skins import Skin, skin_for
 from retheme.colour import BLACK, WHITE, contrast, is_dark, mix, rgb
 from retheme.svg import EDGE, Box, Sheet
@@ -101,7 +102,7 @@ def build(t: Theme) -> dict[str, str]:
         "metadata.json": json.dumps({"KPlugin": about, "X-Plasma-API": "5.0"}, indent=4) + "\n",
         "plasmarc": "[AdaptiveTransparency]\nenabled=false\n\n[ContrastEffect]\nenabled=false\n",
         "colors": colorscheme.text(shell),
-        "widgets/panel-background.svg": _surface(looks["panel"], 4, thick=6),
+        "widgets/panel-background.svg": _surface(looks["panel"], MARGIN, thick=6),
         "dialogs/background.svg": _surface(looks["popup"], 6),
         "widgets/tooltip.svg": _surface(looks["tooltip"], 5),
         "widgets/background.svg": _surface(looks["popup"], 8),

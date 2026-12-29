@@ -35,6 +35,8 @@ KINDS: dict[str, dict[str, tuple[tuple[str, ...], dict[str, tuple[str, ...]]]]] 
         "weather": (("org.kde.plasma.weather",), {"Configuration][WeatherStation": (
             "placeDisplayName", "provider", "placeInfo", "source")}),
         "tray": (("org.kde.plasma.systemtray", "org.kde.plasma.private.systemtray"), _TRAY),
+        "menu": (("org.kde.plasma.kickoff", "org.kde.plasma.kicker", "org.kde.plasma.kickerdash"),
+                 {"Shortcuts": ("global",)}),
         "notes": (("org.kde.plasma.notes",), {_GENERAL: ("noteId",)}),
     },
 }  # fmt: skip

@@ -9,13 +9,13 @@ from collections.abc import Iterable, Iterator
 from concurrent.futures import ProcessPoolExecutor
 from importlib import resources
 
-from retheme import paths, store
+from retheme import layout, paths, store
 from retheme.build import (
-    aurorae, colorscheme, decoration, fontconfig, konsole, kvantum, package, plasmastyle, preview,
-    wallpaper,
+    aurorae, colorscheme, decoration, fontconfig, konsole, kvantum, package, panels, plasmastyle,
+    preview, wallpaper,
 )  # fmt: skip
 from retheme.layers import Content, Layer, Wallpaper, sort
-from retheme.parts import PARTS
+from retheme.parts import BAR, PARTS
 from retheme.theme import Theme, themes
 
 #: how many themes are built at the same time
@@ -31,7 +31,7 @@ def files(t: Theme) -> dict[str, bytes]:
         (f"config/Kvantum/{t.dolphin}", kvantum.build_dolphin(t)),
         (f"data/aurorae/themes/{t.asset}", {} if decoration.wanted(t) else aurorae.build(t)),
         (f"data/kwin/decorations/{t.asset}", decoration.build(t)),
-        (f"data/plasma/desktoptheme/{t.asset}", plasmastyle.build(t)),
+        (f"data/plasma/desktoptheme/{t.asset}", plasmastyle.build(t) | panels.build(t)),
         (f"data/plasma/look-and-feel/{t.package}", package.build(t)),
     ):
         out |= {f"{folder}/{name}": text.encode() for name, text in parts.items()}
@@ -63,6 +63,8 @@ def manifest(t: Theme) -> Layer:
     parts["look.colors"].package = t.package
     image = f"file://{paths.data() / 'wallpapers' / t.asset}/"
     parts["look.wallpaper"] = Content(wallpapers=[Wallpaper(0, "org.kde.image", {"Image": image})])
+    parts["panels"] = Content(panels.settings(t))
+    parts[BAR] = Content(personal=layout.value(panels.menus(t)))
     return Layer(t.id, {p: parts[p] for p in PARTS if p in parts}, "builtin", t.name,
                  family=store.RETHEME)  # fmt: skip
 

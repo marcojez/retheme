@@ -199,8 +199,9 @@ def test_a_summary_names_whole_groups():
 
 def test_defaults_belong_to_the_part_they_are_the_default_for():
     assert part_of("kdedefaults/kwinrc", "org.kde.kdecoration2", "theme") == "look.titlebars.style"
-    assert part_of("kdedefaults/kwinrc", "TabBox", "LayoutName") == "look.colors"
-    assert part_of("kwinrc", "TabBox", "LayoutName") == "windows.switcher"
+    assert part_of("kdedefaults/kwinrc", "Windows", "FocusPolicy") == "look.colors"
+    assert part_of("kwinrc", "TabBox", "LayoutName") == "look.switcher"
+    assert part_of("kwinrc", "TabBox", "DesktopMode") == "windows.switcher"
     for part in PARTS.values():
         assert part.about and (part.rules or part.trees or part.where), part.name
 

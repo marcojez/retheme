@@ -15,11 +15,14 @@ from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import paths, personal, shortcuts
+from retheme import layout, paths, personal, shortcuts
 from retheme.kconfig import KFile, base_name
-from retheme.parts import APPLETS, MENU, PARTS, PERSONAL, Settings, part_of, within
+from retheme.parts import (
+    APPLETS, BAR, LAYOUT, MENU, PARTS, PERSONAL, Settings, part_of, within,
+)  # fmt: skip
 
 FORMAT = 2
 FILE = "theme.json"
@@ -235,7 +238,7 @@ def stack(layers: Iterable[Layer], names: Iterable[str] = ()) -> Layer:
 
 #: the parts snapshots had before there was a tree -> what they are now
 OLD_PARTS = {
-    "look": ("look",), "panels": ("panels", *PERSONAL), "shortcuts": ("shortcuts",),
+    "look": ("look",), "panels": LAYOUT, "shortcuts": ("shortcuts",),
     "windows": ("windows",), "apps": ("apps",), "extra": ("extra",),
 }  # fmt: skip
 
@@ -287,10 +290,21 @@ def within_path(name: str, tree: str) -> bool:
 
 
 def _take_out_personal(parts: dict[str, Content]) -> None:
-    layout = parts["panels"].settings.get(APPLETS, {})
-    parts["panels"].settings[APPLETS], values = personal.split(layout)
-    for name in PERSONAL:
-        parts.setdefault(name, Content()).personal = values[name]
+    _take_apart(parts["panels"].settings.pop(APPLETS, {}),
+                {name: parts.setdefault(name, Content()) for name in LAYOUT})
+
+
+def _take_apart(file: personal.Layout, parts: dict[str, Content]) -> None:
+    """Fill these parts with what is theirs in the layout file."""
+    rest, values = personal.split(file)
+    desktops, bars = layout.split(rest)
+    for name, content in parts.items():
+        if name == BAR:
+            content.personal = layout.value(layout.menus(rest))
+        elif name in PERSONAL:
+            content.personal = values[name]
+        else:
+            content.settings[APPLETS] = bars if name == "panels" else desktops
 
 
 def sort(settings: Settings) -> dict[str, Content]:
@@ -357,12 +371,8 @@ def capture(
     for part in wanted:
         trees = tuple(extra) if part == "extra" else PARTS[part].trees
         taken[part].files = {n: digest(paths.place(n, where)) for n in _walk(trees, where)}
-    if "panels" in taken or any(p in taken for p in PERSONAL):
-        layout, values = personal.split(_layout(config))
-        if "panels" in taken:
-            taken["panels"].settings[APPLETS] = layout
-        for part in (p for p in PERSONAL if p in taken):
-            taken[part].personal = values[part]
+    if any(p in taken for p in LAYOUT):
+        _take_apart(_groups(config / APPLETS), {p: taken[p] for p in LAYOUT if p in taken})
     if MENU in taken:
         from retheme import favourites
 
@@ -385,8 +395,8 @@ def menu(programs: Iterable[str]) -> dict[str, dict[str, dict[str, str | None]]]
     return {"menu": {"": {"favourites": ",".join(programs)}}}
 
 
-def _layout(config: Path) -> personal.Layout:
-    content = KFile.read(config / APPLETS)
+def _groups(file: Path) -> personal.Layout:
+    content = KFile.read(file)
     return {group: dict(content.items(group)) for group in content.groups()}
 
 
@@ -418,12 +428,34 @@ class Change:
 def personal_values(target: Layer) -> personal.Values:
     """The launchers and personal settings the desktop will have: the theme's own if it brings
     any, else the present ones, else the last ones seen."""
-    _, present = personal.split(_layout(paths.config()))
+    _, present = personal.split(_groups(paths.config() / APPLETS))
     own = {p: target.parts[p].personal for p in PERSONAL if p in target.parts}
     # a set of launchers is for every taskbar, also for those it does not know
     kept = {p: v for p, v in personal.together(personal.remembered(), present).items()
             if p not in own}  # fmt: skip
     return {**kept, **own}
+
+
+def _planned(target: Layer) -> tuple[personal.Layout, personal.Layout]:
+    """The layout file as loading ``target`` makes it, and the panels' sizes. What the theme does
+    not have stays, also inside of what it has: its panels get the user's pinned programs, and
+    the menus stay where they are."""
+    now, _ = personal.split(_groups(paths.config() / APPLETS))
+    views = _groups(paths.config() / layout.VIEWS)
+    desktops, bars = layout.split(now)
+    if "desktop" in target.parts:
+        desktops = target.parts["desktop"].settings.get(APPLETS, {})
+    if "panels" in target.parts:
+        own = target.parts["panels"].settings
+        bars, sizes = own.get(APPLETS, {}), own.get(layout.VIEWS, {})
+        # which of its updates Plasma has made is not for every theme to say
+        views = {g: k for g, k in views.items() if not g.startswith(layout.VIEW)
+                 and g not in sizes} | sizes  # fmt: skip
+    full, views = layout.join(desktops, bars, views)
+    menus = target.parts[BAR].personal if BAR in target.parts else None
+    full, views = layout.with_menus(
+        full, views, layout.stored(menus) if menus else layout.menus(now))  # fmt: skip
+    return personal.fill(full, personal_values(target)), views
 
 
 def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
@@ -432,7 +464,8 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
     changes: list[Change] = []
     edited: dict[str, KFile] = {}
 
-    def compare(part: str, file: str, wanted: dict, present: dict, content: KFile) -> None:
+    def compare(part: str, file: str, wanted: dict, present: dict, content: KFile,
+                parts: Mapping[str, str] = MappingProxyType({})) -> None:  # fmt: skip
         if not within(part, "shortcuts"):  # those of programs the theme does not know stay
             wanted |= {name: None for name in present if name not in wanted}
         set_names = {(g, base_name(k)) for (g, k), v in wanted.items() if v is not None}
@@ -446,34 +479,42 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
                 content.set(group, key, value)
                 if value is None:
                     content.drop_empty(group)
-                changes.append(Change(file, group, key, old, value, part))
+                changes.append(Change(file, group, key, old, value, parts.get(group, part)))
                 edited[file] = content
 
     files: dict[str, list[str]] = {}
     for part, own in target.parts.items():
         for file in dict.fromkeys((*own.settings, *PARTS[part].files)):
             files.setdefault(file, []).append(part)
-    layout = [p for p in ("panels", *PERSONAL) if p in target.parts]
-    if layout:
-        files.setdefault(APPLETS, [])
+    if any(p in target.parts for p in LAYOUT):
+        for file, groups in zip((APPLETS, layout.VIEWS), _planned(target), strict=True):
+            files.pop(file, None)
+            now = _groups(config / file)
+            tops = {**dict.fromkeys(layout.split(now)[0], "desktop"),
+                    **dict.fromkeys(layout.split(groups)[0], "desktop")}  # fmt: skip
+            compare("panels", file, {(g, k): v for g, keys in groups.items() for k, v in keys.items()},
+                    {(g, k): v for g, keys in now.items() for k, v in keys.items()},
+                    KFile.read(config / file), tops if file == APPLETS else {})  # fmt: skip
     for file, names in files.items():
         content = KFile.read(config / file)
         present: dict[str, dict] = {}
         for group in content.groups():
             for key, value in content.items(group).items():
                 present.setdefault(part_of(file, group, key) or "", {})[group, key] = value
-        if file == APPLETS:  # one part of it is not to be had without the others
-            base = (target.parts["panels"].settings.get(APPLETS, {}) if "panels" in layout
-                    else personal.split(_layout(config))[0])  # fmt: skip
-            full = personal.fill(base, personal_values(target))
-            wanted = {(g, k): v for g, keys in full.items() for k, v in keys.items()}
-            compare("panels", file, wanted, present.get("panels", {}), content)
-            continue
         for part in names:
             wanted = {(g, k): v for g, keys in target.parts[part].settings.get(file, {}).items()
                       for k, v in keys.items()}  # fmt: skip
             compare(part, file, wanted, present.get(part, {}), content)
     return changes, edited
+
+
+def plan_bar(target: Layer) -> list[Change]:
+    """Whether loading ``target`` moves programs' menus. (``plan`` has the widgets for it.)"""
+    if BAR not in target.parts:
+        return []
+    now = layout.menus(_groups(paths.config() / APPLETS))
+    new = layout.stored(target.parts[BAR].personal)
+    return [] if now == new else [Change(APPLETS, "", "menus", now, new, BAR)]
 
 
 def plan_menu(target: Layer) -> list[Change]:

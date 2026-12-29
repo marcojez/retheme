@@ -96,7 +96,7 @@ def test_a_snapshot_becomes_a_theme(desktop, capsys):
     assert KFile.read(desktop / "kdeglobals").get("General", "ColorScheme") == "Old"
     assert KFile.read(desktop / "kwinrc").get("Windows", "FocusPolicy") == "ClickToFocus"
     assert "new.desktop" in (desktop / APPLETS).read_text()
-    assert 'themes = \'old\'\ninclude = ["look", "panels"]' in config.file().read_text()
+    assert 'themes = \'old\'\ninclude = ["look", "panels", "menubar", "desktop"]' in config.file().read_text()
     cli.main(["old:windows"])
     assert KFile.read(desktop / "kwinrc").get("Windows", "FocusPolicy") == "FocusUnderMouse"
     capsys.readouterr()

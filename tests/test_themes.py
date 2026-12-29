@@ -214,6 +214,7 @@ def test_pixel_fonts_are_not_smoothed_in_colour(t):
 def test_all_themes_have_the_same_parts():
     """So nothing of one theme is left when another is loaded."""
     first = install.manifest(THEMES[0]).parts
-    assert not {"look.pointer.size", "panels", "look.gtk"} & set(first)
+    assert not {"look.pointer.size", "look.gtk", "desktop", "widgets", "launchers.taskbar"} & set(first)
+    assert {"panels", "menubar", "look.lockscreen", "look.switcher"} <= set(first)
     for t in THEMES[1:]:
         assert list(install.manifest(t).parts) == list(first), t.id

@@ -156,10 +156,10 @@ def keep_loading(names: list[str]) -> None:
     text = file().read_text(encoding="utf-8") if file().exists() else default()
     rule = f"""
 # Written by retheme: you saved these before version 0.2, when loading one only brought back
-# its look and panels. This keeps it so. Delete the rule to have everything loaded.
+# its look and what is on the panels and the desktop. This keeps it so. Delete the rule to have everything loaded.
 [[load]]
 themes = '{pattern}'
-include = ["look", "panels"]
+include = ["look", "panels", "menubar", "desktop"]
 """
     write_atomic(file(), (text.rstrip("\n") + "\n\n" + rule).encode())
 
@@ -254,6 +254,12 @@ _TEXT = r'''# retheme's configuration.
 #     [[load]]
 #     exclude = ["look.wallpaper", "look.pointer.size"]
 #
+# Keep your own panels and menus with the themes that come with retheme:
+#
+#     [[load]]
+#     origin = "builtin"
+#     exclude = ["panels", "menubar"]
+#
 # Take only colours and icons from themes that others made:
 #
 #     [[load]]
@@ -273,8 +279,8 @@ _TEXT = r'''# retheme's configuration.
 
 # ---- [[save]] --------------------------------------------------------------------------------
 #
-# Which parts "retheme save NAME" keeps. Without a rule: look and panels. The rules are written
-# like those for loading (origin makes no difference here).
+# Which parts "retheme save NAME" keeps. Without a rule: look, panels, menubar and
+# desktop. The rules are written like those for loading (origin makes no difference here).
 #
 # Programs you pinned (launchers) and personal settings of widgets (widgets) are left out unless
 # you ask for them, so that loading a theme does not bring back old ones.

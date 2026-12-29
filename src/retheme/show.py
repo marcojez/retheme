@@ -15,9 +15,11 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
-from retheme import assets, choose, compare, config, paths, personal, state, store, switch
+from retheme import assets, choose, compare, config, layout, paths, personal, state, store, switch
 from retheme.layers import Change, Layer, Ref, image_file
-from retheme.parts import APPLETS, GROUPS, MENU, PARTS, PERSONAL, about, phrase, resolve, tree, within
+from retheme.parts import (
+    APPLETS, BAR, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
+)  # fmt: skip
 from retheme.store import Trouble
 
 #: how each kind of trouble is shown
@@ -116,9 +118,9 @@ def _words(layer: Layer, part: str) -> str:
         return ", ".join(dict.fromkeys(n.rpartition("/")[2] for n in names))
 
     def panels() -> str:
-        layout = content.settings.get(APPLETS, {})
+        groups = content.settings.get(APPLETS, {})
         sides = {"3": "top", "4": "bottom", "5": "left", "6": "right"}
-        where = [sides.get(k.get("location") or "", "floating") for k in layout.values()
+        where = [sides.get(k.get("location") or "", "floating") for k in groups.values()
                  if k.get("plugin") == "org.kde.panel"]  # fmt: skip
         return f"{_count(len(where), 'panel')}: {', '.join(where)}" if where else "no panels"
 
@@ -140,6 +142,8 @@ def _words(layer: Layer, part: str) -> str:
         "look.apps.konsole": lambda: value("konsolerc", "Desktop Entry", "DefaultProfile"
                                            ).removesuffix(".profile"),
         "panels": panels,
+        BAR: lambda: {"global": "at the top of the screen", "window": "in each window"}[
+            layout.stored(content.personal)] if content.personal else "",
         "launchers.taskbar": lambda: _count(len(personal.programs(content.personal)), "program"),
         MENU: lambda: _count(len(personal.programs(content.personal)), "program"),
         "widgets": lambda: ", ".join(dict.fromkeys(n.split()[0] for n in content.personal)),
@@ -539,9 +543,9 @@ def help_parts(name: str | None) -> None:
             out.print(Text(f"    {_readable(where)}", "dim"))
         if PARTS[part].where:
             out.print(Text(f"    {PARTS[part].where}", "dim"))
-    if any(within(p, full) for p in ("panels", *PERSONAL)):
-        out.print("[dim]Pinned programs and personal settings are in the panels' file too, but are "
-                  "kept apart from them.[/]")  # fmt: skip
+    if any(within(p, full) for p in LAYOUT):
+        out.print("[dim]Panels, desktop, menu bar, pinned programs and the widgets' personal settings "
+                  "are all in that file, but each can be saved and loaded without the others.[/]")  # fmt: skip
 
 
 def _readable(tree_: str) -> str:

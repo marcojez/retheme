@@ -29,7 +29,7 @@ def test_every_example_in_it_works(home):
                 if re.match(r"#     (\[\[|\w+ = )", line)]  # fmt: skip
     assert len(examples) > 15
     parsed = config.parse("\n".join(examples))
-    assert len(parsed.load) == 4 and len(parsed.save) == 2 and parsed.always and parsed.extra
+    assert len(parsed.load) == 5 and len(parsed.save) == 2 and parsed.always and parsed.extra
 
 
 def test_rules_apply_from_top_to_bottom():
@@ -56,7 +56,7 @@ def test_rules_apply_from_top_to_bottom():
 
 def test_what_is_saved():
     usual = config.Config().chosen("save", "x", "snapshot", PARTS)
-    assert set(usual) == set(expand(["look", "panels"]))
+    assert set(usual) == set(expand(["look", "panels", "menubar", "desktop"]))
     settings = config.parse('[[save]]\nthemes = "backup.*"\ninclude = ["all"]\n')
     assert settings.chosen("save", "backup1", "snapshot", PARTS) == list(PARTS)
     assert settings.chosen("save", "x", "snapshot", PARTS) == usual
@@ -92,7 +92,8 @@ def test_the_file_is_written_once(home, capsys):
 
 def test_a_rule_for_what_retheme_0_1_saved(home):
     config.keep_loading(["a.b+c", "my desk"])
-    assert tomllib.loads(config.file().read_text())["load"][0]["include"] == ["look", "panels"]
+    assert tomllib.loads(config.file().read_text())["load"][0]["include"] == [
+        "look", "panels", "menubar", "desktop"]  # fmt: skip
     settings = config.read()
     for name in ("a.b+c", "my desk"):
         assert settings.matching("load", name, "snapshot")

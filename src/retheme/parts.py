@@ -129,19 +129,26 @@ _ALL = (
             "AutomaticLookAndFeel", "DefaultLightLookAndFeel", "DefaultDarkLookAndFeel",
         )),
     )),
+    Part("look.switcher", "how Alt+Tab shows the windows", (
+        Rule("kwinrc", "TabBox", ("LayoutName",)),
+    )),
     Part("look.apps.konsole", "the terminal's profile, with its colours and font", (
         Rule("konsolerc", "Desktop Entry", ("DefaultProfile",)),
     )),
     Part("panels", "which panels, where, and with which widgets", (
         Rule(APPLETS), Rule("plasmashellrc"),
     )),
+    Part("menubar", "programs' menus: at the top of the screen, or in each window",
+         where=f"{APPLETS}: whether a panel has the Global Menu widget"),
+    Part("desktop", "widgets on the desktop, where its icons are, and its mouse actions",
+         where=f"{APPLETS}: all but the panels"),
     Part("launchers.taskbar", "programs pinned to the taskbar",
          where=f"{APPLETS}: launchers of task managers, launcherUrls of Quicklaunch"),
     Part("launchers.menu", "favourites of the application menu",
          where="the activity manager's database, and ~/.config/kactivitymanagerd-statsrc"),
     Part("widgets", "personal settings of panel widgets; only saved if you ask for them",
          where=f"{APPLETS}: the weather's place, time zones and calendars, hidden tray icons, "
-               "notes"),
+               "notes, the menu's own key"),
     Part("windows.focus", "which window gets the keyboard, and when it comes to the front", (
         Rule("kwinrc", "Windows", (
             "FocusPolicy", "NextFocusPrefersMouse", "FocusStealingPreventionLevel", "ClickRaise",
@@ -180,7 +187,8 @@ _ALL = (
 
 #: What the user sees, in this order.
 _ORDER = ("look.colors", "look.controls", "look.titlebars", "look.panelstyle", "look.icons",
-          "look.pointer", "look.fonts", "look", "panels", "launchers", "widgets")  # fmt: skip
+          "look.pointer", "look.fonts", "look", "panels", "menubar", "desktop", "launchers",
+          "widgets")  # fmt: skip
 
 
 def _place(part: Part) -> tuple[int, int]:
@@ -196,8 +204,11 @@ PARTS: dict[str, Part] = {p.name: p for p in sorted(_ALL, key=_place)}
 #: These live inside the layout file of the panels, and are taken out of it.
 PERSONAL = ("launchers.taskbar", "widgets")
 MENU = "launchers.menu"
+BAR = "menubar"
+#: All these are in the layout file: one is not to be changed without the others.
+LAYOUT = ("panels", "desktop", BAR, *PERSONAL)
 #: What is saved, unless the user or the configuration says otherwise.
-SAVED = ("look", "panels")
+SAVED = ("look", "panels", BAR, "desktop")
 
 
 @functools.lru_cache(maxsize=None)

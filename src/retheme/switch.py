@@ -13,11 +13,12 @@ from pathlib import Path
 
 from retheme import config, favourites, live, paths, personal, shortcuts, state, store
 from retheme.kconfig import KFile, base_name, write_atomic
+from retheme.layout import PANEL
 from retheme.layers import (
     Change, Content, Layer, Ref, Wallpaper, capture, image_file, personal_values, plan,
-    plan_files, plan_menu,
+    plan_bar, plan_files, plan_menu,
 )  # fmt: skip
-from retheme.parts import APPLETS, PARTS, PERSONAL, within
+from retheme.parts import APPLETS, BAR, LAYOUT, PARTS, within
 from retheme.state import current, loaded, set_loaded, undo_entries, undo_folder
 from retheme.theme import themes
 
@@ -62,7 +63,10 @@ def take(
 
 def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
     """Keep what loading ``target`` is about to change."""
-    s = take("undo", target.parts, wallpapers=wallpapers)
+    parts = set(target.parts)
+    if parts & {"panels", BAR}:  # one is in the other
+        parts |= {"panels", BAR}
+    s = take("undo", parts, wallpapers=wallpapers)
     store.note_uses(s)
     for part, content in target.parts.items():
         if part not in s.parts and part != "look.wallpaper":
@@ -104,17 +108,20 @@ _KEPT_BY_PLASMA = re.compile(
     r"ItemGeometries.*|activityId|immutability|lastScreen|shell|PreloadWeight|CurrentPreset"
     r"|(popup|Dialog)(Width|Height)|knownItems|UserBackgroundHints"
 )
+#: the tray's own widgets, and its list of them
+_FILLED_IN = ("formfactor", "location", "wallpaperplugin", "actionsOrder")
+_TRAYS = re.compile(r"\]\[Applets\]\[\d+\](\[Applets\]\[|\[General$)")
 
 
 def changed(layer: Layer) -> dict[str, list[Change]]:
     """What is different on the desktop from these parts, except for what Plasma rearranges by
     itself."""
     out: dict[str, list[Change]] = {}
-    desktops = _desktops(layer)
     now = KFile.read(paths.config() / "kdeglobals").get(*ACCENT)
     follows = now == layer.value("kdeglobals", *ACCENT) == "true"
-    for change in (*plan(layer)[0], *plan_files(layer), *plan_menu(layer)):
-        if not _by_itself(change, desktops, follows):
+    for change in (*plan(layer)[0], *plan_files(layer), *plan_menu(layer), *plan_bar(layer)):
+        # (a menu bar changes the panels, whose part the theme may not have)
+        if change.part in layer.parts and not _by_itself(change, follows):
             out.setdefault(change.part, []).append(change)
     if layer.wallpapers and live.running(live.PLASMA[0]):
         folder = layer.parts["look.wallpaper"].folder
@@ -127,26 +134,17 @@ def changed(layer: Layer) -> dict[str, list[Change]]:
     return out
 
 
-def _desktops(layer: Layer) -> set[str]:
-    """The layout's groups for desktops, not panels, in the theme and now."""
-    if "panels" not in layer.parts:
-        return set()
-    now = KFile.read(paths.config() / APPLETS)
-    both = (layer.parts["panels"].settings.get(APPLETS, {}), {g: now.items(g) for g in now.groups()})
-    return {g for groups in both for g, keys in groups.items() if g.count("][") == 1
-            and keys.get("plugin") != "org.kde.panel" and "plugin" in keys}  # fmt: skip
-
-
-def _by_itself(change: Change, desktops: set[str], follows: bool) -> bool:
+def _by_itself(change: Change, follows: bool) -> bool:
     """Whether Plasma may have changed this. (The wallpaper is a part of its own.) ``follows``:
     the accent colour is taken from the wallpaper, now and in the theme."""
     if change.part == "look.colors":
         return follows and change.file == "kdeglobals"
-    if change.part != "panels":
+    if change.part == "desktop" and "][Applets][" not in change.group:
+        return True
+    if change.part not in ("panels", "desktop"):
         return False
-    if change.file == APPLETS and "][Applets][" not in change.group:
-        if "][".join(change.group.split("][")[:2]) in desktops:
-            return True
+    if change.new is None and (_TRAYS.search(change.group) or change.key in _FILLED_IN):
+        return True  # where the theme says nothing about it
     return bool(_KEPT_BY_PLASMA.fullmatch(change.key)) or {change.old, change.new} == {None, ""}
 
 
@@ -185,7 +183,7 @@ def load(
     present = live.wallpapers() if plasma else []
     changes, _ = plan(s)
     menu = plan_menu(s)
-    rearrange = bool(menu) or any(c.part == "panels" for c in changes)
+    rearrange = bool(menu) or any(c.part in LAYOUT for c in changes)
     ask_kwin = s.has("shortcuts") and live.running(live.KEYS[0])
 
     managed = False
@@ -195,7 +193,7 @@ def load(
     try:
         if backup:
             _push_undo(s, present)
-        if any(p in s.parts for p in ("panels", *PERSONAL)):
+        if any(p in s.parts for p in LAYOUT):
             # for the next layout with a taskbar, if this one has none
             personal.remember(personal.together(personal.remembered(), personal_values(s)))
         changes, edited = plan(s)
@@ -208,7 +206,7 @@ def load(
                 favourites.write((c.new or "").split(",") if c.new else [])
         except (live.BusError, OSError) as error:
             warnings.append(f"the menu's favourites: {error}")
-        left = [c for c in plan(s)[0] if c.part == "panels"]
+        left = [c for c in plan(s)[0] if c.part in LAYOUT]
     finally:
         if rearrange and plasma:
             live.start_plasma(managed)
@@ -217,10 +215,10 @@ def load(
         s = replace(s, parts={**s.parts, "look.wallpaper": Content(wallpapers=present)})
     warnings += _tell(s, changes, restart and not rearrange, reread)
     if rearrange and plasma:
-        warnings += _check_panels(s)
+        warnings += _check_panels()
     if ask_kwin:
         warnings += _set_shortcuts([c for c in changes if within(c.part, "shortcuts")])
-    left += [c for c in plan(s)[0] + plan_files(s) if c.part != "panels"  # by now
+    left += [c for c in plan(s)[0] + plan_files(s) if c.part not in LAYOUT  # by now
              and not (ask_kwin and within(c.part, "shortcuts"))  # just above
              and not (follow and (c.group, c.key) == ACCENT)]  # fmt: skip
     if follow:
@@ -279,11 +277,9 @@ def _set_accent(on: bool) -> None:
         pass  # no session: it is read at the next login
 
 
-def _check_panels(s: Layer) -> list[str]:
-    if "panels" not in s.parts:
-        return []
-    layout = s.parts["panels"].settings.get(APPLETS, {})
-    want = sum(keys.get("plugin") == "org.kde.panel" for keys in layout.values())
+def _check_panels() -> list[str]:
+    content = KFile.read(paths.config() / APPLETS)
+    want = sum(content.get(g, "plugin") == PANEL for g in content.groups())
     end = time.monotonic() + 5
     while (have := live.panels()) != want:
         if time.monotonic() > end:
@@ -354,7 +350,7 @@ def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool) -> list[
         return warnings
     by_file: dict[str, list[Change]] = {}
     for c in changes:
-        if c.part != "panels" and not within(c.part, "shortcuts"):  # Plasma and KWin have these already
+        if c.part not in LAYOUT and not within(c.part, "shortcuts"):  # Plasma and KWin have these already
             by_file.setdefault(c.file.removeprefix("kdedefaults/"), []).append(c)
     # wallpaper first: Plasma may take an accent colour from it, which the colours then replace
     if s.wallpapers:
