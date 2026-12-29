@@ -193,22 +193,30 @@ def test_own_colours_for_kate_are_packed(desktop, tmp_path, monkeypatch):
         assert "assets/data/org.kde.syntax-highlighting/themes/any.theme" in tar.getnames()
 
 
-def test_an_open_kate_writes_its_old_font_back(desktop, monkeypatch):
-    cli.main(["save", "mine:look.apps.kate"])
-    v = store.newest("amiga").only(["look.apps.kate"])
+@pytest.mark.parametrize("late", [False, True])
+def test_an_open_kate_writes_its_old_font_back(desktop, monkeypatch, late):
+    """``late``: only when retheme has stopped waiting for it."""
+    v, group = store.newest("amiga").only(["look.apps.kate"]), "KTextEditor Renderer"
+    writes = []
 
-    def kate(self=None):
-        f = KFile.read(desktop / "katerc")
-        f.set("KTextEditor Renderer", "Text Font", "Old,10")
-        f.write(desktop / "katerc")
+    def kate(*_):
+        if len(writes) < 2:
+            writes.append(1)
+            f = KFile.read(desktop / "katerc")
+            f.set(group, "Text Font", "Old,10")
+            f.write(desktop / "katerc")
         return True
 
-    monkeypatch.setattr(switch.live, "editors", kate)
-    monkeypatch.setattr(switch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(switch.live, "editors", lambda: True)
+    if late:
+        monkeypatch.setattr(switch, "_kate", lambda *_: [] if kate() else [])
+    else:
+        monkeypatch.setattr(switch.time, "sleep", kate)
+    monkeypatch.setattr(switch.time, "monotonic", iter(range(100)).__next__)
     result = switch.load(v, force=True)
-    assert "Kate is open, and keeps its font until it is opened again" in result.warnings
-    # it noted another one again after that, but did not keep it
-    assert KFile.read(desktop / "katerc").get("KTextEditor Renderer", "Text Font") is None
+    assert result.warnings.count(switch.KATE_FONT) == 1 and writes
+    assert KFile.read(desktop / "katerc").get(group, "Text Font") is None
+    assert switch.changed(v) == {}
 
 
 def test_what_kate_means_by_its_settings(desktop):

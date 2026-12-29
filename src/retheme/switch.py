@@ -222,6 +222,7 @@ def load(
         if ask_kwin:
             edited.pop(SHORTCUTS, None)
         follow = _write(s, edited, files)
+        written = _written()
         try:
             for c in menu:
                 favourites.write((c.new or "").split(",") if c.new else [])
@@ -239,14 +240,19 @@ def load(
         warnings += _check_panels()
     if ask_kwin:
         warnings += _set_shortcuts([c for c in changes if within(c.part, "shortcuts")])
-    if any(c.part == KATE for c in changes) and live.editors():
-        warnings += _kate(s)
+    kate = KATE in s.parts and live.editors()
+    if kate:
+        warnings += _kate(s, written, any(c.part == "look.colors" for c in changes))
     left += [c for c in plan(s)[0] + plan_files(s) if c.part not in LAYOUT  # by now
              and not (ask_kwin and within(c.part, "shortcuts"))  # just above
              and not (follow and (c.group, c.key) == ACCENT)
              and not (c.part == KATE and _by_kate(c, s))]  # fmt: skip
     if follow:
         _set_accent(True)
+    if kate and any(c.part == KATE for c in left):  # it took longer
+        left = [c for c in left if c.part != KATE]
+        if _kate_again(s.only([KATE])) and KATE_FONT not in warnings:
+            warnings.append(KATE_FONT)
     if left:
         # something still running wrote its own values back
         names = ", ".join(sorted({f"{c.file} [{c.group}] {c.key}" for c in left})[:5])
@@ -287,20 +293,38 @@ def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:
     return follow
 
 
-def _kate(s: Layer) -> list[str]:
+def _written() -> list[int]:
+    """When Kate's and KWrite's settings were last written."""
+    files = (paths.config() / name for name in PARTS[KATE].files)
+    return [f.stat().st_mtime_ns if f.exists() else 0 for f in files]
+
+
+def _kate(s: Layer, seen: list[int], recoloured: bool) -> list[str]:
     """An open Kate takes the new colours at once, and then writes down all it has, once or
-    twice, the font of before included. Wait until it is done, and write the theme's again."""
+    twice, the font of before included. Wait until it is done, and write the theme's again.
+    ``seen``: when its files were written by us."""
     own, font = s.only([KATE]), False
-    start = quiet = time.monotonic()
-    while (now := time.monotonic()) < start + 4 and now < max(start + 1.5, quiet + 0.8):
-        time.sleep(0.2)
-        changes, edited = plan(own)
-        if any(not _by_kate(c, s) for c in changes):
-            quiet = now
-            font |= any(c.key == "Text Font" for c in changes)
-            for name, content in edited.items():
-                content.write(paths.config() / name)
-    return ["Kate is open, and keeps its font until it is opened again"] if font else []
+    start = time.monotonic()
+    end = start + (3 if recoloured else 1)
+    while time.monotonic() < min(end, start + 5):
+        time.sleep(0.1)
+        if _written() != seen:
+            font |= _kate_again(own)
+            seen, end = _written(), time.monotonic() + 0.8
+    return [KATE_FONT] if font else []
+
+
+KATE_FONT = "Kate is open, and keeps its font until it is opened again"
+
+
+def _kate_again(own: Layer) -> bool:
+    """Write the theme's settings for Kate again. Returns whether it had put back a font."""
+    changes, edited = plan(own)
+    changes = [c for c in changes if not _by_kate(c, own)]
+    if changes:
+        for name, content in edited.items():
+            content.write(paths.config() / name)
+    return any(c.key == "Text Font" for c in changes)
 
 
 def _set_accent(on: bool) -> None:

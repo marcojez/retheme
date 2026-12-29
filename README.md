@@ -254,7 +254,8 @@ home folder. What came with your system is only listed. Importing adds what isn'
   windows stay. If only fonts change, `--keep-shell` avoids it, but the panels' text keeps the old font
   until you log in again.
 - **Menus at the top of the screen** (`macintosh`, `amiga`, `atari_st` and the DOS themes) need programs
-  that support it. KDE's do; some have to be opened again first. The others keep their menus.
+  that support it. KDE's do, but those already open keep their menus in the window until they are opened
+  again. Others always keep them there.
 - **System Settings shows the themes too**, but use `retheme` to switch: a Global Theme can't set
   fonts, the widget theme, the terminal's colours or the wallpaper.
 - **Some windows need reopening.** Most follow at once, but bits of text can keep the old font, as do
