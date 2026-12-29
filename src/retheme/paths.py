@@ -62,6 +62,15 @@ def find_config(relative: str) -> Path | None:
     return next((d / relative for d in folders if (d / relative).exists()), None)
 
 
+def found(path: Path) -> Path | None:
+    """The file or folder itself, or where a version that is not in KDE's folders has it."""
+    try:
+        inside = [f / name(path) for f in _also]
+    except ValueError:  # not in the home folder
+        inside = []
+    return next((p for p in (path, *inside) if p.exists()), None)
+
+
 # ------------------------------------------------------------------ portable names
 
 

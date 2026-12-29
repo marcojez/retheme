@@ -93,9 +93,9 @@ def kate(t: Theme) -> str:
 
 
 def kate_settings(t: Theme) -> dict[str, dict[str, str]]:
-    # "Auto": the theme that has the desktop's colours, so that open windows follow
-    return {"KTextEditor Renderer": {"Auto Color Theme Selection": "true", "Color Theme": t.asset,
-                                     "Text Font": t.recipe.mono.kde(), "Text Font Features": ""}}
+    # "Auto": the theme that has the desktop's colours, so that open windows follow. Without a
+    # font of its own, the text has the desktop's font for code.
+    return {"KTextEditor Renderer": {"Auto Color Theme Selection": "true", "Color Theme": t.asset}}
 
 
 # ------------------------------------------------------------------ VS Code

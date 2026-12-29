@@ -148,7 +148,6 @@ def test_editors_get_a_themes_colours_and_undo_brings_back_their_own(desktop):
     f = KFile.read(desktop / "katerc")
     assert f.items("KTextEditor Renderer") == {
         "Auto Color Theme Selection": "true", "Color Theme": f"Retheme-amiga-{v.hash[:7]}",
-        "Text Font": themes()["amiga"].recipe.mono.kde(), "Text Font Features": "",
         "Word Wrap Marker": "true"}  # fmt: skip
     folder = paths.data() / "org.kde.syntax-highlighting/themes"
     data = json.loads((folder / f"Retheme-amiga-{v.hash[:7]}.theme").read_text())
@@ -208,4 +207,25 @@ def test_an_open_kate_writes_its_old_font_back(desktop, monkeypatch):
     monkeypatch.setattr(switch.time, "sleep", lambda s: None)
     result = switch.load(v, force=True)
     assert "Kate is open, and keeps its font until it is opened again" in result.warnings
-    assert switch.plan(v)[0] == []
+    # it noted another one again after that, but did not keep it
+    assert KFile.read(desktop / "katerc").get("KTextEditor Renderer", "Text Font") is None
+
+
+def test_what_kate_means_by_its_settings(desktop):
+    cli.main(["amiga"])
+    v, group = store.newest("amiga"), "KTextEditor Renderer"
+
+    def write(**keys):
+        f = KFile.read(desktop / "katerc")
+        for key, value in keys.items():
+            f.set(group, key.replace("_", " "), value)
+        f.write(desktop / "katerc")
+        return [c.key for c in switch.changed(v).get("look.apps.kate", [])]
+
+    fixed = KFile.read(desktop / "kdeglobals").get("General", "fixed")
+    # the defaults are left out, and what it found by itself is noted
+    assert write(Auto_Color_Theme_Selection=None, Color_Theme=None) == []
+    assert write(Color_Theme="Breeze Dark", Text_Font=fixed + ",,0,0", Text_Font_Features="") == []
+    assert write(Text_Font="Old,10") == ["Text Font"]
+    assert write(Text_Font=None, Auto_Color_Theme_Selection="false") == [
+        "Auto Color Theme Selection", "Color Theme"]  # fmt: skip

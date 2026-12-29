@@ -180,8 +180,8 @@ def needs(s: Layer, *, fonts: bool = True,
     for w in s.wallpapers:
         picture = image_file(w)
         if picture and not w.copy:
-            yield Need("wallpaper", str(picture), (picture,) if picture.exists() else (),
-                       "look.wallpaper")  # fmt: skip
+            there = paths.found(picture)
+            yield Need("wallpaper", str(picture), (there,) if there else (), "look.wallpaper")
 
 
 def extras(s: Layer) -> Iterator[Need]:

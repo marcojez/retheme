@@ -306,3 +306,22 @@ def test_old_commands_say_what_to_use():
         with pytest.raises(SystemExit, match=f"retheme {new}$"):
             cli.main(old)
     assert choose.split("a@-1:look") == ("a", "-1", "look") and Ref.parse("a").hash == ""
+
+
+def test_a_wallpaper_of_a_version_that_is_not_in_place_is_not_missing(home, quick_wallpapers):
+    from retheme.layers import Wallpaper
+
+    install.install(themes()["amiga"])
+    v = store.newest("amiga")
+    picture = paths.data() / "wallpapers" / f"Retheme-amiga-{v.hash[:7]}"
+    step = Layer("undo", {"look.wallpaper": Content(wallpapers=[
+        Wallpaper(0, "org.kde.image", {"Image": f"file://{picture}/"})])})  # fmt: skip
+    store.note_uses(step)
+    assert step.parts["look.wallpaper"].uses == [str(v.ref)]
+    store._unplace(v.ref)
+    assert not picture.exists() and store.missing(step) == []
+    store.provide(step)
+    assert picture.exists()
+    step.parts["look.wallpaper"].uses = []
+    store._unplace(v.ref)
+    assert [t.part for t in store.missing(step)] == ["look.wallpaper"]

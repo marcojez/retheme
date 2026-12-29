@@ -121,7 +121,7 @@ def changed(layer: Layer) -> dict[str, list[Change]]:
     follows = now == layer.value("kdeglobals", *ACCENT) == "true"
     for change in (*plan(layer)[0], *plan_files(layer), *plan_menu(layer), *plan_bar(layer)):
         # (a menu bar changes the panels, whose part the theme may not have)
-        if change.part in layer.parts and not _by_itself(change, follows):
+        if change.part in layer.parts and not _by_itself(change, follows, layer):
             out.setdefault(change.part, []).append(change)
     if layer.wallpapers and live.running(live.PLASMA[0]):
         folder = layer.parts["look.wallpaper"].folder
@@ -134,9 +134,11 @@ def changed(layer: Layer) -> dict[str, list[Change]]:
     return out
 
 
-def _by_itself(change: Change, follows: bool) -> bool:
+def _by_itself(change: Change, follows: bool, layer: Layer) -> bool:
     """Whether Plasma may have changed this. (The wallpaper is a part of its own.) ``follows``:
     the accent colour is taken from the wallpaper, now and in the theme."""
+    if change.part == KATE:
+        return _by_kate(change, layer)
     if change.part == "look.colors":
         return follows and change.file == "kdeglobals"
     if change.part == "desktop" and "][Applets][" not in change.group:
@@ -146,6 +148,25 @@ def _by_itself(change: Change, follows: bool) -> bool:
     if change.new is None and (_TRAYS.search(change.group) or change.key in _FILLED_IN):
         return True  # where the theme says nothing about it
     return bool(_KEPT_BY_PLASMA.fullmatch(change.key)) or {change.old, change.new} == {None, ""}
+
+
+KATE = "look.apps.kate"
+
+
+def _by_kate(change: Change, layer: Layer) -> bool:
+    """Whether Kate means the same by both. It leaves out what is the default, and notes which
+    colours it found by itself."""
+    auto, own = "Auto Color Theme Selection", KFile.read(paths.config() / change.file)
+    if change.key == auto:
+        return (change.old or "true") == (change.new or "true")
+    if change.key == "Color Theme":
+        found = own.get(change.group, auto), layer.value(change.file, change.group, auto)
+        return "false" not in found
+    if change.key == "Text Font":
+        usual = KFile.read(paths.config() / "kdeglobals").get("General", "fixed")
+        old, new = (re.sub("[,0]*$", "", font or usual or "") for font in (change.old, change.new))
+        return old == new
+    return not (change.old or change.new)
 
 
 def save(name: str, parts: Iterable[str]) -> tuple[Layer, bool]:
@@ -222,7 +243,8 @@ def load(
         warnings += _kate(s)
     left += [c for c in plan(s)[0] + plan_files(s) if c.part not in LAYOUT  # by now
              and not (ask_kwin and within(c.part, "shortcuts"))  # just above
-             and not (follow and (c.group, c.key) == ACCENT)]  # fmt: skip
+             and not (follow and (c.group, c.key) == ACCENT)
+             and not (c.part == KATE and _by_kate(c, s))]  # fmt: skip
     if follow:
         _set_accent(True)
     if left:
@@ -265,22 +287,20 @@ def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:
     return follow
 
 
-KATE = "look.apps.kate"
-
-
 def _kate(s: Layer) -> list[str]:
-    """An open Kate takes the new colours at once, and then writes down all it has, the font of
-    before included. Wait for that, and write the theme's again."""
-    own, end = s.only([KATE]), time.monotonic() + 1.5
-    while time.monotonic() < end and not plan(own)[0]:
+    """An open Kate takes the new colours at once, and then writes down all it has, once or
+    twice, the font of before included. Wait until it is done, and write the theme's again."""
+    own, font = s.only([KATE]), False
+    start = quiet = time.monotonic()
+    while (now := time.monotonic()) < start + 4 and now < max(start + 1.5, quiet + 0.8):
         time.sleep(0.2)
-    time.sleep(0.3)
-    changes, edited = plan(own)
-    for name, content in edited.items():
-        content.write(paths.config() / name)
-    if any(c.key == "Text Font" for c in changes):
-        return ["Kate is open, and keeps its font until it is opened again"]
-    return []
+        changes, edited = plan(own)
+        if any(not _by_kate(c, s) for c in changes):
+            quiet = now
+            font |= any(c.key == "Text Font" for c in changes)
+            for name, content in edited.items():
+                content.write(paths.config() / name)
+    return ["Kate is open, and keeps its font until it is opened again"] if font else []
 
 
 def _set_accent(on: bool) -> None:
