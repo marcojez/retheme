@@ -14,7 +14,8 @@ from retheme.build import (
     wallpaper,
 )  # fmt: skip
 from retheme.kconfig import write_atomic
-from retheme.snapshot import Snapshot, Wallpaper
+from retheme.layers import FILE, OLD_FILE, Content, Layer, Wallpaper, sort
+from retheme.parts import PARTS
 from retheme.theme import Theme
 
 
@@ -53,13 +54,12 @@ def shared(t: Theme) -> dict[Path, bytes]:
     return out
 
 
-def manifest(t: Theme) -> Snapshot:
-    settings = package.settings(t)
+def manifest(t: Theme) -> Layer:
+    parts = sort(package.settings(t))
+    parts["look.colors"].package = t.package
     image = f"file://{paths.data() / 'wallpapers' / t.asset}/"
-    return Snapshot(
-        name=t.id, kind="theme", title=t.name, complete=False, parts={"look": settings},
-        package=t.package, wallpapers=[Wallpaper(0, "org.kde.image", {"Image": image})],
-    )  # fmt: skip
+    parts["look.wallpaper"] = Content(wallpapers=[Wallpaper(0, "org.kde.image", {"Image": image})])
+    return Layer(t.id, {p: parts[p] for p in PARTS if p in parts}, "builtin", t.name)
 
 
 def _record(theme_id: str) -> Path:
@@ -99,7 +99,8 @@ def install(t: Theme) -> int:
     others = set().union(*(_owned(i)["shared"] for i in installed() if i != t.id))
     _remove(set(before["files"]) - set(listing["files"]))
     _remove(set(before["shared"]) - set(listing["shared"]) - others)
-    write_atomic(record / "snapshot.json", manifest(t).dump().encode())
+    write_atomic(record / FILE, manifest(t).dump().encode())
+    (record / OLD_FILE).unlink(missing_ok=True)
     write_atomic(record / "files.json", (json.dumps(listing, indent=1) + "\n").encode())
     if any(p.suffix == ".ttf" for p in common):
         subprocess.run(["fc-cache", str(paths.data() / "fonts/retheme")], check=False, timeout=60)

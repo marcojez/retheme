@@ -1,0 +1,433 @@
+"""Themes as they are stored, loaded and put on top of each other.
+
+A layer is a table: part (``look.icons``) -> its content. A part it has stands for all
+settings of that part, so loading it also removes those it does not mention, and nothing is
+left over from the theme before. A part it does not have stays as it is.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from collections.abc import Iterable, Mapping
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
+from pathlib import Path
+
+from retheme import paths, personal, shortcuts
+from retheme.kconfig import KFile, base_name
+from retheme.parts import APPLETS, MENU, PARTS, PERSONAL, Settings, part_of, within
+
+FORMAT = 2
+FILE = "theme.json"
+OLD_FILE = "snapshot.json"
+
+
+@dataclass
+class Wallpaper:
+    """One screen's wallpaper: Plasma's plugin and its settings."""
+
+    screen: int
+    plugin: str
+    config: dict[str, object]
+    copy: str | None = None  # the picture's file name in the theme's folder
+
+
+@dataclass
+class Content:
+    """What a theme has for one part. Most have only settings."""
+
+    settings: Settings = field(default_factory=dict)
+    #: ``config/kate/...`` -> SHA-256, or None: there was no such file
+    files: dict[str, str | None] = field(default_factory=dict)
+    wallpapers: list[Wallpaper] = field(default_factory=list)
+    #: see :mod:`retheme.personal`
+    personal: dict[str, dict[str, dict[str, str | None]]] = field(default_factory=dict)
+    package: str | None = None  # kdedefaults/package, the Global Theme's name
+    # not stored: the theme it is from, and where its files are, by root (config, data, home)
+    theme: str = ""
+    source: Mapping[str, Path] | None = None
+    folder: Path | None = None
+
+    def stored(self) -> dict[str, object]:
+        data = {"settings": self.settings, "files": self.files, "personal": self.personal,
+                "wallpapers": [asdict(w) for w in self.wallpapers], "package": self.package}  # fmt: skip
+        return {k: v for k, v in data.items() if v}
+
+    @classmethod
+    def read(cls, data: Mapping, theme: str, folder: Path | None) -> Content:
+        pictures = [Wallpaper(**w) for w in data.get("wallpapers", ())]
+        return cls(
+            data.get("settings", {}), data.get("files", {}), pictures, data.get("personal", {}),
+            data.get("package"), theme, stored(folder) if folder else None, folder,
+        )  # fmt: skip
+
+
+@dataclass
+class Layer:
+    name: str
+    parts: dict[str, Content] = field(default_factory=dict)
+    origin: str = "snapshot"  # builtin, snapshot or imported
+    title: str = ""
+    date: str = ""
+    folder: Path | None = None
+
+    # ------------------------------------------------------------------ files
+
+    def dump(self) -> str:
+        data = {
+            "format": FORMAT, "name": self.name, "origin": self.origin, "title": self.title,
+            "date": self.date, "parts": {k: c.stored() for k, c in self.parts.items()},
+        }  # fmt: skip
+        return json.dumps(data, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
+
+    @classmethod
+    def parse(cls, text: str, folder: Path | None = None) -> Layer:
+        d = json.loads(text)
+        if d.get("format") == 1:
+            return _from_snapshot(d, folder)
+        if d.get("format") != FORMAT:
+            raise ValueError(f"unknown theme format {d.get('format')!r}")
+        order = [p for p in PARTS if p in d["parts"]]
+        return cls(
+            d["name"], {p: Content.read(d["parts"][p], d["name"], folder) for p in order},
+            d["origin"], d["title"], d["date"], folder,
+        )  # fmt: skip
+
+    @classmethod
+    def load(cls, folder: Path) -> Layer:
+        file = folder / FILE
+        if not file.exists():
+            file = folder / OLD_FILE
+        return cls.parse(file.read_text(encoding="utf-8"), folder)
+
+    def save(self, folder: Path) -> None:
+        """Write to ``folder`` (replaced if it exists), copying files and pictures along."""
+        fresh = folder.with_name(f".{folder.name}.new")
+        shutil.rmtree(fresh, ignore_errors=True)
+        fresh.mkdir(parents=True)
+        for content in self.parts.values():
+            for w in content.wallpapers:
+                picture = image_file(w)
+                kept = content.folder / w.copy if content.folder and w.copy else None
+                if picture and not picture.is_file() and kept and kept.is_file():
+                    picture = kept
+                elif not (picture and picture.is_file()
+                          and picture.is_relative_to(Path.home())):  # fmt: skip
+                    continue
+                w.copy = f"wallpaper-{w.screen}{picture.suffix}"
+                shutil.copyfile(picture, fresh / w.copy)
+            for name in (n for n, digest in content.files.items() if digest):
+                target = paths.place(name, stored(fresh))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(paths.place(name, content.source), target)
+        (fresh / FILE).write_text(self.dump(), encoding="utf-8")
+        if folder.exists():
+            shutil.rmtree(folder)
+        fresh.rename(folder)
+        self.folder = folder
+        for content in self.parts.values():
+            content.folder, content.source = folder, stored(folder)
+
+    def contents(self) -> list[str]:
+        """The names of the files that come with it."""
+        return sorted(n for c in self.parts.values() for n, digest in c.files.items() if digest)
+
+    # ------------------------------------------------------------------ parts
+
+    def only(self, parts: Iterable[str]) -> Layer:
+        keep = set(parts)
+        return replace(self, parts={k: v for k, v in self.parts.items() if k in keep})
+
+    def has(self, group: str) -> bool:
+        return any(within(p, group) for p in self.parts)
+
+    @property
+    def wallpapers(self) -> list[Wallpaper]:
+        return self.parts["look.wallpaper"].wallpapers if "look.wallpaper" in self.parts else []
+
+    def value(self, file: str, group: str, key: str) -> str | None:
+        """The setting in effect: the file's own, else the Global Theme's."""
+        for name in (file, f"kdedefaults/{file}"):
+            for content in self.parts.values():
+                found = content.settings.get(name, {}).get(group, {}).get(key)
+                if found is not None:
+                    return found
+        return None
+
+
+def stack(layers: Iterable[Layer], names: Iterable[str] = ()) -> Layer:
+    """Several layers as one: for each part, the last that has it wins."""
+    layers = list(layers)
+    parts: dict[str, Content] = {}
+    for layer in layers:
+        parts |= layer.parts
+    titles = [layer.title or layer.name for layer in layers]
+    return Layer(
+        name=" ".join(names) or " ".join(layer.name for layer in layers),
+        parts={p: parts[p] for p in PARTS if p in parts}, title=" + ".join(titles),
+        origin=layers[0].origin if len(layers) == 1 else "", folder=layers[0].folder,
+    )  # fmt: skip
+
+
+#: the parts snapshots had before there was a tree -> what they are now
+OLD_PARTS = {
+    "look": ("look",), "panels": ("panels", *PERSONAL), "shortcuts": ("shortcuts",),
+    "windows": ("windows",), "apps": ("apps",), "extra": ("extra",),
+}  # fmt: skip
+
+
+def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
+    """Format 1, of retheme 0.1. A saved look was ``complete``: it stood for every setting of
+    its parts. Installed themes were not."""
+    parts: dict[str, Content] = {}
+    if d["complete"]:
+        for old in d["parts"]:
+            for name in (p for p in PARTS if any(within(p, n) for n in OLD_PARTS[old])):
+                parts[name] = Content()
+    for settings in d["parts"].values():
+        for name, content in sort(settings).items():
+            if name in parts:
+                parts[name].settings = content.settings
+            elif not d["complete"]:
+                parts[name] = content
+    for old, names in d.get("files", {}).items():
+        for name, digest in names.items():
+            where = "extra" if old == "extra" else _with_tree(name)
+            parts.setdefault(where, Content()).files[name] = digest
+    if "panels" in parts:
+        _take_out_personal(parts)
+    if d["wallpapers"]:
+        parts["look.wallpaper"] = Content(wallpapers=[Wallpaper(**w) for w in d["wallpapers"]])
+    else:
+        parts.pop("look.wallpaper", None)
+    if "look.colors" in parts:
+        parts["look.colors"].package = d["package"]
+    if not parts.get("extra", Content(files={"": ""})).files:
+        del parts["extra"]
+    for content in parts.values():
+        content.theme, content.folder = d["name"], folder
+        content.source = stored(folder) if folder else None
+    return Layer(
+        d["name"], {p: parts[p] for p in PARTS if p in parts},
+        "builtin" if d["kind"] == "theme" else "snapshot", d["title"], "", folder,
+    )  # fmt: skip
+
+
+def _with_tree(name: str) -> str:
+    return next((p.name for p in PARTS.values() if any(within_path(name, t) for t in p.trees)),
+                "extra")  # fmt: skip
+
+
+def within_path(name: str, tree: str) -> bool:
+    return name == tree or name.startswith(f"{tree}/")
+
+
+def _take_out_personal(parts: dict[str, Content]) -> None:
+    layout = parts["panels"].settings.get(APPLETS, {})
+    parts["panels"].settings[APPLETS], values = personal.split(layout)
+    for name in PERSONAL:
+        parts.setdefault(name, Content()).personal = values[name]
+
+
+def sort(settings: Settings) -> dict[str, Content]:
+    """Settings by the part they belong to. An absent one (None) only means something for
+    shortcuts; in other parts, everything that is not mentioned is absent."""
+    out: dict[str, Content] = {}
+    for file, groups in settings.items():
+        for group, keys in groups.items():
+            for key, value in keys.items():
+                name = part_of(file, group, key)
+                if name and (value is not None or within(name, "shortcuts")):
+                    content = out.setdefault(name, Content())
+                    content.settings.setdefault(file, {}).setdefault(group, {})[key] = value
+    return {p: out[p] for p in PARTS if p in out}
+
+
+def stored(folder: Path) -> dict[str, Path]:
+    return {root: folder / "files" / root for root in ("config", "data", "home")}
+
+
+def image_file(w: Wallpaper) -> Path | None:
+    image = w.config.get("Image")
+    if not isinstance(image, str) or not image:
+        return None
+    return Path(image.removeprefix("file://"))
+
+
+def digest(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+# ------------------------------------------------------------------ taking one
+
+
+def capture(
+    name: str,
+    parts: Iterable[str],
+    title: str = "",
+    source: Mapping[str, Path] | None = None,
+    extra: Iterable[str] = (),
+) -> Layer:
+    """The settings as they are, or those below other folders (``source``); without the
+    wallpaper, which only Plasma knows (``live.wallpapers``). ``extra``: the paths of that
+    part."""
+    where = source or paths.roots()
+    config = where["config"]
+    wanted = [p for p in PARTS if p in set(parts)]
+    taken = {p: Content(theme=name, source=where) for p in wanted}
+    for file in dict.fromkeys(f for p in wanted for f in PARTS[p].files):
+        content = KFile.read(config / file)
+        for group in content.groups():
+            for key, value in content.items(group).items():
+                part = part_of(file, group, key)
+                if part in taken:
+                    taken[part].settings.setdefault(file, {}).setdefault(group, {})[key] = value
+    for part in wanted:
+        trees = tuple(extra) if part == "extra" else PARTS[part].trees
+        taken[part].files = {n: digest(paths.place(n, where)) for n in _walk(trees, where)}
+    if "panels" in taken or any(p in taken for p in PERSONAL):
+        layout, values = personal.split(_layout(config))
+        if "panels" in taken:
+            taken["panels"].settings[APPLETS] = layout
+        for part in (p for p in PERSONAL if p in taken):
+            taken[part].personal = values[part]
+    if MENU in taken:
+        from retheme import favourites
+
+        programs = favourites.read(config)
+        taken[MENU].personal = menu(programs or [])
+        if programs is None:
+            del taken[MENU]
+    if "look.colors" in taken:
+        package = config / "kdedefaults" / "package"
+        taken["look.colors"].package = package.read_text().strip() if package.exists() else None
+    taken.pop("look.wallpaper", None)
+    if "extra" in taken and not taken["extra"].files:
+        del taken["extra"]
+    now = datetime.now().astimezone().isoformat(timespec="seconds")
+    return Layer(name, taken, title=title or name, date=now)
+
+
+def menu(programs: Iterable[str]) -> dict[str, dict[str, dict[str, str | None]]]:
+    """The menu's favourites in the form of the other launchers."""
+    return {"menu": {"": {"favourites": ",".join(programs)}}}
+
+
+def _layout(config: Path) -> personal.Layout:
+    content = KFile.read(config / APPLETS)
+    return {group: dict(content.items(group)) for group in content.groups()}
+
+
+def _walk(trees: Iterable[str], where: Mapping[str, Path]) -> list[str]:
+    """Every regular file in the trees (links are followed for files only)."""
+    names = []
+    for tree in trees:
+        top = paths.place(tree, where)
+        if top.is_file():
+            names.append(tree)
+        elif top.is_dir():
+            names += [f"{tree}/{p.relative_to(top)}" for p in top.rglob("*") if p.is_file()]
+    return sorted(names)
+
+
+# ------------------------------------------------------------------ comparing
+
+
+@dataclass(frozen=True)
+class Change:
+    file: str
+    group: str
+    key: str
+    old: str | None
+    new: str | None
+    part: str = "look.colors"
+
+
+def personal_values(target: Layer) -> personal.Values:
+    """The launchers and personal settings the desktop will have: the theme's own if it brings
+    any, else the present ones, else the last ones seen."""
+    _, present = personal.split(_layout(paths.config()))
+    own = {p: target.parts[p].personal for p in PERSONAL if p in target.parts}
+    # a set of launchers is for every taskbar, also for those it does not know
+    kept = {p: v for p, v in personal.together(personal.remembered(), present).items()
+            if p not in own}  # fmt: skip
+    return {**kept, **own}
+
+
+def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
+    """What loading ``target`` changes in the settings, and the edited files."""
+    config = paths.config()
+    changes: list[Change] = []
+    edited: dict[str, KFile] = {}
+
+    def compare(part: str, file: str, wanted: dict, present: dict, content: KFile) -> None:
+        if not within(part, "shortcuts"):  # those of programs the theme does not know stay
+            wanted |= {name: None for name in present if name not in wanted}
+        set_names = {(g, base_name(k)) for (g, k), v in wanted.items() if v is not None}
+        for (group, key), value in wanted.items():
+            old = content.get(group, key)
+            if value is None and old is not None and (group, base_name(key)) in set_names:
+                continue  # the same key with other options is about to be set
+            if within(part, "shortcuts") and shortcuts.same(group, key, old, value):
+                continue
+            if old != value or (value is not None and (group, key) not in present):
+                content.set(group, key, value)
+                if value is None:
+                    content.drop_empty(group)
+                changes.append(Change(file, group, key, old, value, part))
+                edited[file] = content
+
+    files: dict[str, list[str]] = {}
+    for part, own in target.parts.items():
+        for file in dict.fromkeys((*own.settings, *PARTS[part].files)):
+            files.setdefault(file, []).append(part)
+    layout = [p for p in ("panels", *PERSONAL) if p in target.parts]
+    if layout:
+        files.setdefault(APPLETS, [])
+    for file, names in files.items():
+        content = KFile.read(config / file)
+        present: dict[str, dict] = {}
+        for group in content.groups():
+            for key, value in content.items(group).items():
+                present.setdefault(part_of(file, group, key) or "", {})[group, key] = value
+        if file == APPLETS:  # one part of it is not to be had without the others
+            base = (target.parts["panels"].settings.get(APPLETS, {}) if "panels" in layout
+                    else personal.split(_layout(config))[0])  # fmt: skip
+            full = personal.fill(base, personal_values(target))
+            wanted = {(g, k): v for g, keys in full.items() for k, v in keys.items()}
+            compare("panels", file, wanted, present.get("panels", {}), content)
+            continue
+        for part in names:
+            wanted = {(g, k): v for g, keys in target.parts[part].settings.get(file, {}).items()
+                      for k, v in keys.items()}  # fmt: skip
+            compare(part, file, wanted, present.get(part, {}), content)
+    return changes, edited
+
+
+def plan_menu(target: Layer) -> list[Change]:
+    """Whether loading ``target`` changes the application menu's favourites."""
+    if MENU not in target.parts:
+        return []
+    from retheme import favourites
+
+    now = favourites.read()
+    new = target.parts[MENU].personal["menu"][""]["favourites"] or ""
+    old = None if now is None else ",".join(now)
+    return [] if old in (None, new) else [Change(favourites.ORDER, "Favorites", "", old, new, MENU)]
+
+
+def plan_files(target: Layer) -> list[Change]:
+    """The files loading ``target`` replaces, adds or removes. Files a theme does not mention
+    stay; the ones it knows to have been absent (only undo states do) go."""
+    out = []
+    for part, content in target.parts.items():
+        for name, new in content.files.items():
+            old = digest(paths.place(name))
+            if old != new:
+                out.append(Change(name, "", "", old, new, part))
+    return out

@@ -1,0 +1,294 @@
+"""The user's configuration, ``~/.config/retheme/config.toml``.
+
+retheme writes the file once, with everything in it explained, and never changes it.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from retheme import paths
+from retheme.kconfig import write_atomic
+from retheme.parts import SAVED, UnknownPart, about, expand, resolve, tree
+
+ORIGINS = ("builtin", "snapshot", "imported")
+
+
+class ConfigError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Choice:
+    """A ``[[load]]`` or ``[[save]]`` rule: which parts of the themes it matches."""
+
+    themes: str
+    origin: str | None = None
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+
+    def matches(self, name: str, origin: str) -> bool:
+        return self.origin in (None, origin) and bool(re.fullmatch(self.themes, name))
+
+    def __str__(self) -> str:
+        words = [f"themes “{self.themes}”"]
+        words += [f"from {self.origin}"] if self.origin else []
+        words += [f"only {', '.join(self.include)}"] if self.include else []
+        words += [f"without {', '.join(self.exclude)}"] if self.exclude else []
+        return ", ".join(words)
+
+
+@dataclass(frozen=True)
+class Config:
+    always: tuple[str, ...] = ()
+    extra: tuple[str, ...] = ()
+    load: tuple[Choice, ...] = ()
+    save: tuple[Choice, ...] = ()
+
+    def chosen(self, action: str, name: str, origin: str, parts: Iterable[str]) -> list[str]:
+        """The parts to load from a theme that has ``parts``, or to save."""
+        parts = list(parts)
+        rules = [r for r in getattr(self, action) if r.matches(name, origin)]
+        now = set(expand(SAVED)) if action == "save" else set(parts)
+        for rule in rules:
+            now = set(expand(rule.include)) if rule.include else now
+            now -= set(expand(rule.exclude))
+        return [p for p in parts if p in now]
+
+    def matching(self, action: str, name: str, origin: str) -> list[Choice]:
+        return [r for r in getattr(self, action) if r.matches(name, origin)]
+
+
+def file() -> Path:
+    return paths.config() / "retheme" / "config.toml"
+
+
+def read() -> Config:
+    """The configuration; the default one if there is no file."""
+    try:
+        text = file().read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = default()
+    return parse(text)
+
+
+def ensure() -> bool:
+    """Write the default file if there is none. Returns whether it did."""
+    if file().exists():
+        return False
+    write_atomic(file(), default().encode())
+    return True
+
+
+def parse(text: str) -> Config:
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as error:
+        raise ConfigError(f"{file()}: {error}") from None
+    _known(data, ("always", "extra", "load", "save"), "")
+    return Config(
+        always=_texts(data, "always", ""), extra=_texts(data, "extra", ""),
+        load=_choices(data, "load"), save=_choices(data, "save"),
+    )  # fmt: skip
+
+
+def _known(data: Mapping, names: tuple[str, ...], where: str) -> None:
+    for name in data:
+        if name not in names:
+            raise ConfigError(f"{file()}: {where}no setting called “{name}”; there are "
+                              f"{', '.join(names)}")  # fmt: skip
+
+
+def _texts(data: Mapping, name: str, where: str) -> tuple[str, ...]:
+    value = data.get(name, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ConfigError(f'{file()}: {where}{name} must be a list of texts, like ["one", "two"]')
+    return tuple(value)
+
+
+def _choices(data: Mapping, name: str) -> tuple[Choice, ...]:
+    entries = data.get(name, [])
+    if not isinstance(entries, list) or not all(isinstance(e, dict) for e in entries):
+        raise ConfigError(f"{file()}: {name} must be written as [[{name}]], in double brackets")
+    out = []
+    for number, entry in enumerate(entries, 1):
+        where = f"[[{name}]] number {number}: "
+        _known(entry, ("themes", "origin", "include", "exclude"), where)
+        pattern, origin = entry.get("themes", ".*"), entry.get("origin")
+        try:
+            re.compile(pattern)
+        except (re.error, TypeError) as error:
+            raise ConfigError(f"{file()}: {where}themes = {pattern!r}: {error}") from None
+        if origin is not None and origin not in ORIGINS:
+            raise ConfigError(f"{file()}: {where}origin must be one of {', '.join(ORIGINS)}")
+        lists = {k: _texts(entry, k, where) for k in ("include", "exclude")}
+        for part in (p for names in lists.values() for p in names if p != "all"):
+            try:
+                resolve(part)
+            except UnknownPart as error:
+                raise ConfigError(f"{file()}: {where}{error}") from None
+        out.append(Choice(pattern, origin, **lists))
+    return tuple(out)
+
+
+def extra_paths() -> tuple[str, ...]:
+    """The user's own files and folders, by portable name. Before there was a configuration,
+    they were in a file of their own, one per line."""
+    try:
+        old = (paths.config() / "retheme/extra-paths").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        old = []
+    lines = [line.strip() for line in (*read().extra, *old)]
+    found = (paths.name(paths.expand(x)) for x in lines if x and not x.startswith("#"))
+    return tuple(dict.fromkeys(found))
+
+
+# ------------------------------------------------------------------ the default file
+
+
+def _old_snapshots() -> list[str]:
+    """Saved with retheme 0.1, which loaded only their look and panels."""
+    folder = paths.snapshots()
+    return sorted(p.parent.name for p in folder.glob("*/snapshot.json")
+                  if not (p.parent / "theme.json").exists())  # fmt: skip
+
+
+def default() -> str:
+    """The file's text, with a rule for what retheme 0.1 has saved."""
+    lines = []
+    for depth, name in tree():
+        label = "    " * depth + name.rpartition(".")[2]
+        lines.append(f"#   {label:<22} {about(name)}".rstrip())
+    old = _old_snapshots()
+    rule = ""
+    if old:
+        names = "|".join(re.escape(n).replace("\\ ", " ") for n in old)
+        rule = f"""
+# Written by retheme: you saved these before version 0.2, when loading one only brought back
+# its look and panels. This keeps it so. Delete the rule to have everything loaded.
+[[load]]
+themes = '{names}'
+include = ["look", "panels"]
+"""
+    return _TEXT.replace("@PARTS@", "\n".join(lines)).replace("@OLD@", rule)
+
+
+_TEXT = r'''# retheme's configuration.
+#
+# Lines that start with # do nothing. A setting right after the # (#always = []) shows its
+# default: take the # away and change it. What is further to the right is an example.
+#
+#   retheme config             checks this file and shows what its rules do to your themes
+#   retheme config --default   prints this text again, for the version that is installed
+#   retheme help               explains the rest
+
+
+# ---- Parts -----------------------------------------------------------------------------------
+#
+# A theme is made of parts. Loading it changes only the parts it has. These are all of them:
+#
+@PARTS@
+#
+# Write a part with everything above it: "look.fonts.fixed". Its end is enough if no other
+# part ends the same: "fixed". A group stands for all that is in it: "look.fonts", "look".
+# "all" stands for everything.
+#
+# On the command line, parts follow the theme's name after a colon:
+#
+#   retheme macintosh                     the whole theme
+#   retheme macintosh:look.icons          only its icons
+#   retheme macintosh:look,-look.fonts    the look without the letters; - leaves something out
+#   retheme macintosh:-wallpaper          everything but the wallpaper
+#   retheme mine:all                      everything, whatever the rules below say
+#   retheme macintosh win95:icons mine:panels
+#                                         several, one on top of the other: the last one that
+#                                         has a part wins
+
+
+# ---- always ----------------------------------------------------------------------------------
+#
+# Themes that go on top of whatever you load, in this order. Good for what should never change:
+# save it as a small theme of its own first, for example with
+#
+#   retheme save myfonts:look.fonts
+#
+# Only a part you name on the command line (retheme win95:fonts) wins over these.
+#
+#     always = ["myfonts", "mine:look.pointer.size"]
+
+#always = []
+
+
+# ---- extra -----------------------------------------------------------------------------------
+#
+# Files and folders in your home folder that make up the part "extra". They are saved only with
+# "retheme save NAME:all" or NAME:extra, or by a rule for saving (below). This setting and the
+# one above have to stay above the first [[...]].
+#
+#     extra = ["~/.config/starship.toml", "~/.vimrc"]
+
+#extra = []
+
+
+# ---- [[load]] --------------------------------------------------------------------------------
+#
+# Which parts a plain "retheme NAME" loads. Without a rule: everything the theme has. Parts named
+# on the command line replace these rules for that theme.
+#
+#   themes    which themes, as a regular expression for the whole name:
+#               "mine"          only mine
+#               "work-.*"       all that start with work-
+#               "win95|win31"   these two
+#               ".*"            all of them (the default)
+#   origin    optional: only themes that are "builtin", "snapshot" (you saved them) or "imported"
+#   include   only these parts
+#   exclude   not these parts
+#
+# Write [[load]] again for each rule. All that match are applied from top to bottom: include
+# chooses parts anew, exclude takes some away from those chosen so far.
+#
+# Keep your wallpaper and the size of the pointer, whatever you load:
+#
+#     [[load]]
+#     exclude = ["look.wallpaper", "look.pointer.size"]
+#
+# Take only colours and icons from themes that others made:
+#
+#     [[load]]
+#     origin = "imported"
+#     include = ["look.colors", "look.icons"]
+#
+# The two together: of my backups everything but the shortcuts, except for the newest one.
+#
+#     [[load]]
+#     themes = "backup-.*"
+#     exclude = ["shortcuts"]
+#
+#     [[load]]
+#     themes = "backup-new"
+#     include = ["all"]
+@OLD@
+
+# ---- [[save]] --------------------------------------------------------------------------------
+#
+# Which parts "retheme save NAME" keeps. Without a rule: look and panels. The rules are written
+# like those for loading (origin makes no difference here).
+#
+# Programs you pinned (launchers) and personal settings of widgets (widgets) are left out unless
+# you ask for them, so that loading a theme does not bring back old ones.
+#
+# Everything, for themes called backup-something:
+#
+#     [[save]]
+#     themes = "backup-.*"
+#     include = ["all"]
+#
+# Always without the wallpaper:
+#
+#     [[save]]
+#     exclude = ["look.wallpaper"]
+'''

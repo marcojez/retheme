@@ -7,7 +7,7 @@ import json
 
 from retheme import LICENCE
 from retheme.build import colorscheme, decoration
-from retheme.theme import Theme, themes
+from retheme.theme import Theme
 
 SPLASH = "org.kde.breeze.desktop"
 
@@ -65,10 +65,7 @@ def settings(t: Theme) -> dict[str, dict[str, dict[str, str | None]]]:
         "plasmarc": {"Theme": {"name": t.asset}},
         "ksplashrc": {"KSplash": {"Engine": "KSplashQML", "Theme": SPLASH}},
         "Kvantum/kvantum.kvconfig": {
-            "General": {"theme": t.asset},
-            # the keys are the themes' names: remove the previous one's
-            "Applications": {other.dolphin: "dolphin" if other.id == t.id else None
-                             for other in themes().values()},
+            "General": {"theme": t.asset}, "Applications": {t.dolphin: "dolphin"},
         },
         "konsolerc": {"Desktop Entry": {"DefaultProfile": f"{t.asset}.profile"}},
     }  # fmt: skip

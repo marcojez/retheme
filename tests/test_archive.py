@@ -7,7 +7,8 @@ import tarfile
 import pytest
 
 from retheme import archive, assets, cli, paths
-from retheme.snapshot import Snapshot, Wallpaper, capture
+from retheme.layers import Content, Layer, Wallpaper, capture
+from retheme.parts import PARTS, within
 
 
 def write(path, text="x"):
@@ -56,9 +57,9 @@ def look(tmp_path, monkeypatch, move):
     font = write(data / "fonts/m/MySans.ttf", "font")
     monkeypatch.setattr(assets, "font_files", lambda: {
         "My Sans": [assets.Face(font)], "Hack": [assets.Face(home.parent / "usr/Hack.ttf")]})
-    s = capture("mine", ("look", "apps"))
-    s.wallpapers = [Wallpaper(0, "org.kde.image", {
-        "Image": f"file://{write(home / 'Pictures/sea.jpg', 'sea')}"})]  # fmt: skip
+    s = capture("mine", [p for p in PARTS if within(p, "look") or within(p, "apps")])
+    s.parts["look.wallpaper"] = Content(wallpapers=[Wallpaper(0, "org.kde.image", {
+        "Image": f"file://{write(home / 'Pictures/sea.jpg', 'sea')}"})])  # fmt: skip
     s.save(paths.snapshots() / "mine")
     return s
 
@@ -76,7 +77,7 @@ def test_only_what_the_look_uses_is_packed(look, tmp_path):
     assert "assets/config/Kvantum/Glass/Glass.svg" in inside
     assert "assets/config/Kvantum/Plain/Plain.svg" in inside
     assert "assets/data/fonts/m/MySans.ttf" in inside
-    assert "snapshot/wallpaper-0.jpg" in inside
+    assert "theme/wallpaper-0.jpg" in inside
     assert not any("Unused" in name or "gone" in name for name in inside)
     assert all(not m.uname and not m.uid for m in inside.values())
     assert report.elsewhere == [], "Hack comes with every Plasma"
@@ -105,7 +106,7 @@ def test_links_stay_links_inside_and_become_files_otherwise(look, tmp_path):
 def test_the_home_folder_is_not_given_away(look, tmp_path):
     archive.export(look, tmp_path / "x.retheme")
     with tarfile.open(tmp_path / "x.retheme") as tar:
-        text = tar.extractfile("snapshot/snapshot.json").read().decode()
+        text = tar.extractfile("theme/theme.json").read().decode()
     assert f"{tmp_path}/first/" not in text
     assert f"{tmp_path}/first2/x" in text or "Recent" not in text, "another folder, not the home"
 
@@ -116,8 +117,8 @@ def test_another_computer(look, tmp_path, move, capsys):
     assert file.exists()
     move()
     cli.main(["import", str(file), "--name", "theirs"])
-    s = Snapshot.load(paths.snapshots() / "theirs/snapshot.json")
-    assert s.name == "theirs" and s.value("kdeglobals", "Icons", "Theme") == "Mine-dark"
+    s = Layer.load(paths.snapshots() / "theirs")
+    assert s.name == "theirs" and s.origin == "imported" and s.value("kdeglobals", "Icons", "Theme") == "Mine-dark"
     assert (paths.data() / "icons/Mine-dark/16/b.svg").read_text() == "a"
     assert (paths.data() / "icons/Mine/16/c.svg").read_text() == "outside"
     assert (paths.config() / "Kvantum/Glass/Glass.svg").exists()
@@ -150,8 +151,8 @@ def test_rethemes_own_themes_are_installed_not_packed(tmp_path, move, quick_wall
     monkeypatch.setattr(assets, "font_files", lambda: {"Selawik": [], "Hack": []})
     t = themes()["win95"]
     install(t)
-    load(Snapshot.load(paths.installed() / "win95/snapshot.json"), force=True)
-    s = capture("mine")
+    load(Layer.load(paths.installed() / "win95"), force=True)
+    s = capture("mine", [p for p in PARTS if within(p, "look")])
     s.save(paths.snapshots() / "mine")
     report = archive.export(s, tmp_path / "x.retheme")
     assert report.themes == ["win95"]
@@ -174,9 +175,9 @@ def test_themes_and_other_files_are_no_archives(tmp_path, home):
                                  "home/.config/x", "data/icons", "other/x"))  # fmt: skip
 def test_an_archive_cannot_write_elsewhere(look, tmp_path, move, bad):
     file = tmp_path / "x.retheme"
-    about = {"format": 1, "name": "x", "themes": [], "elsewhere": [], "assets": [bad]}
+    about = {"format": 2, "name": "x", "themes": [], "elsewhere": [], "assets": [bad]}
     with tarfile.open(file, "w:gz") as tar:
-        for name, text in (("retheme.json", json.dumps(about)), ("snapshot/snapshot.json",
+        for name, text in (("retheme.json", json.dumps(about)), ("theme/theme.json",
                            look.dump()), (f"assets/{bad.replace('..', '_')}", "x")):  # fmt: skip
             info = tarfile.TarInfo(name)
             info.size = len(text.encode())
@@ -199,7 +200,7 @@ def test_a_damaged_archive_leaves_nothing_behind(look, tmp_path, move):
 
 def test_title_bars_in_qml_come_along(look, tmp_path, move):
     write(paths.data() / "kwin/decorations/Boxed/contents/ui/main.qml", "Item {}")
-    look.parts["look"]["kwinrc"] = {
+    look.parts["look.titlebars.style"].settings["kwinrc"] = {
         "org.kde.kdecoration2": {"library": "org.kde.kwin.aurorae", "theme": "Boxed"}}  # fmt: skip
     look.save(look.folder)
     archive.export(look, tmp_path / "x.retheme")

@@ -1,6 +1,6 @@
-"""Snapshots as single files, to keep or to take to another computer.
+"""Themes as single files, to keep or to take to another computer.
 
-A gzipped tar: ``retheme.json`` (what is in it), ``snapshot/`` (the snapshot's folder) and
+A gzipped tar: ``retheme.json`` (what is in it), ``theme/`` (the theme's folder) and
 ``assets/`` (the themes, icons and fonts it uses, as far as they are in the user's home).
 Files of retheme's own themes are not packed: the themes are installed again on arrival.
 """
@@ -20,9 +20,11 @@ from pathlib import Path
 
 from retheme import assets, paths
 from retheme.install import install, installed, owned
-from retheme.snapshot import Snapshot
+from retheme.layers import FILE, OLD_FILE, Layer, stored
 
-FORMAT = 1
+FORMAT = 2
+#: the folder and file with the theme itself, in each format
+THEME = {1: ("snapshot", OLD_FILE), 2: ("theme", FILE)}
 SUFFIX = ".retheme"
 HOME = "@HOME@"  # stands for the home folder in an archive's settings
 #: the only places an archive may add themes, icons and fonts to
@@ -54,10 +56,10 @@ class Report:
 # ------------------------------------------------------------------ packing
 
 
-def export(s: Snapshot, file: Path) -> Report:
+def export(s: Layer, file: Path) -> Report:
     """Write ``s`` and what it uses to ``file``."""
     if not s.folder:
-        raise ArchiveError(f"{s.name} is not a saved snapshot")
+        raise ArchiveError(f"{s.name} is not a saved theme")
     report = Report(s.name)
     contents = _gather(s, report)
     about = {"format": FORMAT, "name": s.name, "themes": report.themes,
@@ -67,12 +69,12 @@ def export(s: Snapshot, file: Path) -> Report:
     try:
         with tarfile.open(part, "w:gz", compresslevel=6) as tar:
             _add_text(tar, "retheme.json", about)
-            _add_text(tar, "snapshot/snapshot.json", settings)
+            _add_text(tar, f"theme/{FILE}", settings)
             for w in s.wallpapers:
                 if w.copy:
-                    _add(tar, f"snapshot/{w.copy}", s.folder / w.copy, ())
+                    _add(tar, f"theme/{w.copy}", s.folder / w.copy, ())
             for name in s.contents():
-                _add(tar, f"snapshot/files/{name}", paths.place(name, s.source), ())
+                _add(tar, f"theme/files/{name}", paths.place(name, stored(s.folder)), ())
             tops = tuple(f"{p.resolve()}/" for p in contents.values())
             for name, path in sorted(contents.items()):
                 _add(tar, f"assets/{name}", path, tops)
@@ -83,7 +85,7 @@ def export(s: Snapshot, file: Path) -> Report:
     return report
 
 
-def _gather(s: Snapshot, report: Report) -> dict[str, Path]:
+def _gather(s: Layer, report: Report) -> dict[str, Path]:
     """The files and folders to pack, by portable name."""
     ours = {path: t for t in installed() for path in owned(t)}
     contents: dict[str, Path] = {}
@@ -209,13 +211,13 @@ def describe(file: Path) -> dict:
             about = json.load(reader) if reader else {}
     except (tarfile.TarError, EOFError, ValueError) as error:
         raise ArchiveError(f"{file} is not a retheme archive ({error})") from None
-    if about.get("format") != FORMAT:
+    if about.get("format") not in THEME:
         raise ArchiveError(f"{file} is not a retheme archive, or from a newer version")
     return about
 
 
 def restore(file: Path, name: str, *, replace: bool = False) -> Report:
-    """Unpack ``file`` as the snapshot ``name``. Themes, icons and fonts that are there
+    """Unpack ``file`` as the theme ``name``. Themes, icons and fonts that are there
     already are kept as they are; nothing is loaded."""
     from retheme.theme import themes
 
@@ -235,14 +237,16 @@ def restore(file: Path, name: str, *, replace: bool = False) -> Report:
                 tar.extractall(work, filter="data")
         except (tarfile.TarError, EOFError) as error:
             raise ArchiveError(f"{file} cannot be unpacked: {error}") from None
-        fresh = work / "snapshot"
-        text = (fresh / "snapshot.json").read_text(encoding="utf-8")
-        s = Snapshot.parse(json.dumps(_swap(json.loads(text), HOME, str(Path.home()))), fresh)
-        s.name = name
+        inside, main = THEME[about["format"]]
+        fresh = work / inside
+        text = (fresh / main).read_text(encoding="utf-8")
+        s = Layer.parse(json.dumps(_swap(json.loads(text), HOME, str(Path.home()))), fresh)
+        s.name, s.origin = name, "imported"
         for part in s.contents():
-            if not paths.place(part, s.source).is_file():
+            if not paths.place(part, stored(fresh)).is_file():
                 raise ArchiveError(f"{file} lacks {part}")
-        (fresh / "snapshot.json").write_text(s.dump(), encoding="utf-8")
+        (fresh / main).unlink()
+        (fresh / FILE).write_text(s.dump(), encoding="utf-8")
 
         have = installed()
         for t in about["themes"]:
@@ -266,5 +270,5 @@ def restore(file: Path, name: str, *, replace: bool = False) -> Report:
         fresh.rename(folder)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    report.missing = assets.missing(Snapshot.load(folder / "snapshot.json"))
+    report.missing = assets.missing(Layer.load(folder))
     return report

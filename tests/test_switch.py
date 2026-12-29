@@ -4,7 +4,8 @@ import pytest
 
 from retheme import assets, cli, install, live, paths, switch
 from retheme.kconfig import KFile
-from retheme.snapshot import Change, Snapshot, Wallpaper, capture, plan
+from retheme.layers import Change, Content, Layer, Wallpaper, capture, plan
+from retheme.parts import PARTS
 from retheme.theme import themes
 
 KDEGLOBALS = """\
@@ -41,7 +42,7 @@ def desktop(home, monkeypatch, quick_wallpapers):
 
 def state(home):
     return {str(p.relative_to(home)): p.read_text() for p in (home / ".config").rglob("*")
-            if p.is_file() and "Kvantum/Retheme" not in str(p) and "conf.d" not in str(p)}  # fmt: skip
+            if p.is_file() and not any(x in str(p) for x in ("Kvantum/Retheme", "conf.d", "/retheme/"))}
 
 
 def test_theme_keeps_everything_else(desktop):
@@ -159,25 +160,27 @@ def test_old_undo_states_are_dropped(desktop):
 
 
 def test_snapshot_file_round_trip(desktop):
-    s = capture("x")
-    s.wallpapers = [Wallpaper(0, "org.kde.image", {"Image": "file:///a.png", "FillMode": 2})]
-    again = Snapshot.parse(s.dump())
+    s = capture("x", PARTS)
+    s.parts["look.wallpaper"] = Content(
+        wallpapers=[Wallpaper(0, "org.kde.image", {"Image": "file:///a.png", "FillMode": 2})])  # fmt: skip
+    again = Layer.parse(s.dump())
     assert again.dump() == s.dump()
     assert plan(again)[0] == []
-    assert json.loads(s.dump())["format"] == 1
+    assert json.loads(s.dump())["format"] == 2
 
 
 def test_wallpaper_pictures_are_copied(desktop):
     picture = desktop / "Downloads/sea.png"
     picture.parent.mkdir()
     picture.write_bytes(b"png")
-    s = capture("x")
-    s.wallpapers = [Wallpaper(0, "org.kde.image", {"Image": f"file://{picture}"})]
+    s = capture("x", ["look.colors"])
+    s.parts["look.wallpaper"] = Content(
+        wallpapers=[Wallpaper(0, "org.kde.image", {"Image": f"file://{picture}"})])  # fmt: skip
     s.save(paths.snapshots() / "x")
     assert (paths.snapshots() / "x/wallpaper-0.png").read_bytes() == b"png"
 
 
-@pytest.mark.parametrize("name", ["win95", "../x", "undo", ".hidden", ""])
+@pytest.mark.parametrize("name", ["win95", "../x", "undo", ".hidden", "", "a@b"])
 def test_bad_snapshot_names(desktop, name):
     with pytest.raises(SystemExit):
         cli.main(["save", name])
@@ -232,7 +235,7 @@ def test_open_terminals_follow_unless_the_user_chose_their_profile(desktop, monk
         content = KFile.read(file)
         content.set(*switch.PROFILE, new)
         content.write(file)
-        switch._terminals([Change("konsolerc", *switch.PROFILE, old, new, "look")])
+        switch._terminals([Change("konsolerc", *switch.PROFILE, old, new, "look.apps.konsole")])
         return [t.now for t in tabs]
 
     assert change(None, "Retheme-apple2.profile") == ["Apple II-inspired", "Mine", "Apple II-inspired"]

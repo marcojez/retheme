@@ -25,11 +25,12 @@ def state() -> Path:
 
 
 def installed() -> Path:
-    """Manifests of the installed themes."""
+    """The installed built-in themes."""
     return data() / "retheme" / "themes"
 
 
 def snapshots() -> Path:
+    """All other themes: saved and imported ones."""
     return data() / "retheme" / "snapshots"
 
 

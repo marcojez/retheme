@@ -10,7 +10,7 @@ import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from retheme.snapshot import Wallpaper
+from retheme.layers import Wallpaper
 
 PLASMA = ("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell")
 UNIT = "plasma-plasmashell.service"
@@ -259,6 +259,13 @@ def panels() -> int:
 
 def reconfigure_kwin() -> None:
     _busctl("call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure")
+
+
+def link_favourite(agent: str, resource: str, activity: str, wanted: bool) -> None:
+    """Add a program to the application menu's favourites, or take it out."""
+    _busctl("call", "org.kde.ActivityManager", "/ActivityManager/Resources/Linking",
+            "org.kde.ActivityManager.ResourcesLinking", "LinkResourceToActivity" if wanted
+            else "UnlinkResourceFromActivity", "sss", agent, resource, activity)  # fmt: skip
 
 
 # ------------------------------------------------------------------ shortcuts

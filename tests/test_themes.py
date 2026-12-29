@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from retheme import install
 from retheme.build import (
     aurorae, colorscheme, decoration, konsole, kvantum, package, plasmastyle,
 )  # fmt: skip
@@ -210,13 +211,9 @@ def test_pixel_fonts_are_not_smoothed_in_colour(t):
         assert "AntiAliasFonts=false" in konsole.profile(t)
 
 
-def test_all_themes_set_the_same_keys():
+def test_all_themes_have_the_same_parts():
     """So nothing of one theme is left when another is loaded."""
-
-    def keys(t):
-        return {(f, g, k) for f, gs in package.settings(t).items() for g, ks in gs.items()
-                for k in ks}  # fmt: skip
-
-    first = keys(THEMES[0])
+    first = install.manifest(THEMES[0]).parts
+    assert not {"look.pointer.size", "panels", "look.gtk"} & set(first)
     for t in THEMES[1:]:
-        assert keys(t) == first, t.id
+        assert list(install.manifest(t).parts) == list(first), t.id

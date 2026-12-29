@@ -39,13 +39,14 @@ Only the ends of the tree have content; the others are names for a group.
 | Part | What it holds |
 |---|---|
 | `look.colors` | colour scheme, accent colour |
-| `look.widgets` | widget style, Kvantum, GTK theme |
+| `look.controls` | widget style, Kvantum |
 | `look.titlebars.style`, `.buttons` | title bar theme and borders; which buttons, on which side |
 | `look.panelstyle` | Plasma style |
 | `look.icons` | |
 | `look.pointer.theme`, `.size` | |
-| `look.fonts.interface`, `.fixed`, `.titlebars` | |
+| `look.fonts.interface`, `.fixed`, `.titles` | |
 | `look.wallpaper`, `look.splash`, `look.lockscreen` | |
+| `look.breeze`, `look.gtk`, `look.daynight` | options of Breeze; GTK programs; changing between light and dark |
 | `look.apps.konsole`, `.kate`, `.vscode` | colours and fonts inside programs |
 | `menubar` | at the top of the screen, or in each window |
 | `panels` | which panels, where, with which widgets: one part, as its entries refer to each other |
@@ -53,7 +54,7 @@ Only the ends of the tree have content; the others are names for a group.
 | `widgets` | the personal settings of widgets: the weather's place, time zones, hidden tray icons |
 | `windows.focus`, `.effects`, `.desktops`, `.switcher`, `.rules`, `.other` | how windows behave |
 | `shortcuts.windows`, `.programs` | |
-| `apps.dolphin`, `.kate`, `.konsole`, … | how programs behave, not how they look |
+| `apps.dolphin`, `.kate`, `.konsole`, … | how programs behave, not how they look: `retheme help parts apps` |
 | `extra` | the user's own paths |
 
 - **A part is replaced whole.** Settings a theme's part does not mention are removed, so nothing is
@@ -77,9 +78,10 @@ Plasma keeps most of them inside the panel layout, though: `launchers` of the ta
 3. keeps them in `~/.local/share/retheme/personal.json`, for layouts that have no taskbar. The next
    one that does gets them back.
 
-- The favourites of the application menu are not in the layout, but in the activity manager's database.
-  Their order (`kactivitymanagerd-statsrc`) goes by the number of the menu widget, so it is copied to
-  the new widget's number while Plasma is stopped. To be tested.
+- The favourites of the application menu are not in the layout: which they are is in the activity
+  manager's database, and their order in `kactivitymanagerd-statsrc`. Another layout does not change
+  them, whatever number its menu has (tested with Plasma 6.7). `favourites.py` reads both; it asks the
+  activity manager to change them, and writes the order while Plasma is stopped.
 - `parts.py` lists which settings of which widgets are personal. What is not in the list belongs to the
   layout.
 - Undo leaves them alone too, unless loading had changed them: a program pinned since then stays pinned.
@@ -134,6 +136,12 @@ include = ["all"]
 - Parts named on the command line replace the rules for that theme, and also win over `always`.
 - A bad expression or an unknown part stops retheme before it changes anything.
 - `--dry-run` says which rule left out what.
+
+**The file teaches its own syntax.** `retheme install` writes it if there is none, and so does the first
+command that needs it. Every setting is in it with its default, commented out, and explained with
+examples of what can be combined. An existing file is never touched; `retheme config --default` prints
+the current one, to see what a new version added. `retheme config` says where the file is, checks it,
+and lists which rules apply to which of the installed themes.
 
 The two do different things: `exclude = ["look.fonts"]` keeps the fonts that are there, whatever they
 are; `always = ["myfonts"]` brings back particular ones.
@@ -197,6 +205,7 @@ A theme depends on the versions its parts point to, and on themes whose files it
 | `deps THEME` | what it depends on, as a tree; `--reverse`: what depends on it |
 | `versions THEME` | its versions, with date and changed parts |
 | `diff THEME [THEME]` | the parts and settings in which two differ; with one, it and the desktop |
+| `help [TOPIC]` | explanations, see below |
 | `check [THEME]` | only the problems, in all themes and the configuration, and what to do about each |
 
 They change nothing, and take the same `THEME@VERSION:PARTS` as loading does.
@@ -208,7 +217,7 @@ mydesk @4b7d2f0   snapshot · 2 Jan 2027, 18:04 · newest of 3 versions
 
 look
 ├─ colors       amiga @9c41e07
-├─ widgets      amiga @9c41e07
+├─ controls     amiga @9c41e07
 ├─ icons        Breeze Dark                       own
 ├─ fonts
 │  ├─ interface Topaz 12                          own, font from amiga @9c41e07
@@ -218,6 +227,16 @@ menubar         global                            own
 
 1 error, 1 warning: retheme check mydesk
 ```
+
+**Help** is in the program, so nobody needs this page:
+
+- `help` lists the topics, `help COMMAND` explains a command.
+- `help parts` draws the whole tree of parts with a description of each; `help parts look.fonts` also
+  names the settings and files behind it.
+- `help names` explains how to write themes, versions and parts; `help config` the configuration.
+
+The tree, this help and the comments in the configuration are made from the descriptions in `parts.py`,
+so they cannot disagree.
 
 **Problems** come in three kinds:
 
@@ -305,7 +324,7 @@ Each program needs code of its own to read, write and tell it about changes.
 | `load X --panels Y` | `X Y:panels` |
 | `delete`, `uninstall` | `remove` |
 | `save X --force` | `save X` |
-| | `status`, `show`, `deps`, `versions`, `diff`, `check`, `clean` |
+| | `config`, `help`, `status`, `show`, `deps`, `versions`, `diff`, `check`, `clean` |
 
 `list`, `undo`, `install`, `export` and `import` stay. A theme that has the name of a new command can
 still be loaded with `retheme load NAME`.
@@ -328,8 +347,8 @@ settings files; panels, menu bar, shortcuts, wallpaper and VS Code have their ow
 
 Each is a pull request that works by itself.
 
-1. Parts, handlers, layers, the configuration, launchers, and one list of themes, with `list`, `status`
-   and `show`. Existing snapshots move over.
+1. Parts, handlers, layers, the configuration, launchers, and one list of themes, with `list`, `status`,
+   `show`, `config` and `help`. Existing snapshots move over.
 2. Versions, dependencies and problems, with `deps`, `versions`, `diff`, `check`, `remove` and `clean`.
 3. Exporting and importing.
 4. The menu bar, and built-in themes that have it.
