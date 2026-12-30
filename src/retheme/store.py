@@ -470,21 +470,26 @@ def _users(names: Iterable[str]) -> dict[str, list[str]]:
     now = capture("now", expand(["look", "panels", "desktop", "windows"]))
     layers = [("", now), *(("", Layer.load(f)) for f in state.undo_entries())]
     out: dict[str, list[str]] = {}
+    linked: dict[Path, set[Path]] = {}
     for user, layer in (*layers, *((str(v.ref), v) for v in every())):
-        for name in _used(follow(layer)[0], names, have):
+        for name in _used(follow(layer)[0], names, have, linked):
             out.setdefault(name, []).extend([user] if user else [])
     return out
 
 
-def _used(layer: Layer, names: Iterable[str], have: Mapping[str, list[assets.Face]]) -> list[str]:
-    """Those of these portable names that a theme (followed) uses."""
+def _used(layer: Layer, names: Iterable[str], have: Mapping[str, list[assets.Face]],
+          linked: dict[Path, set[Path]] | None = None) -> list[str]:  # fmt: skip
+    """Those of these portable names that a theme (followed) uses. ``linked`` keeps what the icon themes
+    link to, for the next theme: finding that out takes long."""
+    linked = {} if linked is None else linked
     with visible(layer):
         found = [p for n in (*assets.needs(layer, have=have), *assets.extras(layer, have=have)) for p in n.found]
     text = json.dumps([c.stored() for c in layer.parts.values()], ensure_ascii=False)
     found += [face.path for family, faces in have.items() if family in text for face in faces]
     icons = {p for p in found if p.parent.name in ("icons", ".icons")}
     if any("icons/" in name for name in names):
-        found += [other for p in icons for other in assets.linked(p)]
+        linked.update((p, assets.linked(p)) for p in icons - linked.keys())
+        found += [other for p in icons for other in linked[p]]
     mine = {n for p in found if (n := _portable(p))}
     return [name for name in names if any(n == name or n.startswith(f"{name}/") for n in mine)
             or str(paths.place(name)) in text]  # fmt: skip
