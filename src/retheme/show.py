@@ -16,11 +16,11 @@ from rich.text import Text
 from rich.tree import Tree
 
 from retheme import (
-    assets, choose, compare, config, jsonc, layout, live, paths, personal, source, state, store, switch,
+    assets, choose, compare, config, jsonc, layout, live, paths, personal, source, state, store, switch, zoom,
 )  # fmt: skip
 from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import (
-    APPLETS, BAR, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
+    APPLETS, BAR, DOLPHIN, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
 )  # fmt: skip
 from retheme.store import Trouble
 
@@ -126,6 +126,15 @@ def _words(layer: Layer, part: str) -> str:
                  if k.get("plugin") == "org.kde.panel"]  # fmt: skip
         return f"{_count(len(where), 'panel')}: {', '.join(where)}" if where else "no panels"
 
+    def sizes() -> str:
+        """In Dolphin: of the icons, and in its two kinds of lists."""
+        found = {name: value(zoom.FILE, view, "PreviewSize") or value(zoom.FILE, view, "IconSize")
+                 for name, view in (("icons", "IconsMode"), ("compact", "CompactMode"), ("details", "DetailsMode"))}
+        same = found["compact"] == found["details"]
+        found = {"icons": found["icons"], "lists": found["details"]} if same else found
+        said = ", ".join(f"{name} {size} px" for name, size in found.items() if size)
+        return said or ("nothing said: your own size stays" if content.silent else "")
+
     special: dict[str, Callable[[], str]] = {
         "look.colors": lambda: value("kdeglobals", "General", "ColorScheme"),
         "look.controls": controls,
@@ -141,6 +150,7 @@ def _words(layer: Layer, part: str) -> str:
         "look.fonts.titles": lambda: font("WM", "activeFont"),
         "look.wallpaper": pictures,
         "look.splash": lambda: value("ksplashrc", "KSplash", "Theme"),
+        DOLPHIN: sizes,
         "look.apps.konsole": lambda: value("konsolerc", "Desktop Entry", "DefaultProfile"
                                            ).removesuffix(".profile"),
         "look.apps.kate": lambda: value("katerc", "KTextEditor Renderer", "Color Theme"),
@@ -620,8 +630,6 @@ def configuration() -> None:
             pass  # reported below
     for name in config.extra_paths():
         out.print(f"extra: {_readable(name)}")
-    if not settings.reset_zoom:
-        out.print("size of icons in Dolphin: yours stays, whatever the theme")
     names = store.names()
     top = {n: v for n in names if (v := store.newest(n))}
     for action, verb in (("load", "Loading"), ("save", "Saving")):

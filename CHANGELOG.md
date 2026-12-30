@@ -3,6 +3,25 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.7.0
+
+**The size of icons in Dolphin is a part of its own now**, `look.apps.dolphin`, so you can choose it like any other:
+
+- `retheme gruvbox:-look.apps.dolphin` loads a theme and leaves your size alone. For always, exclude that part in a
+  `[[load]]` rule, for all themes or for some.
+- `retheme save mysize:look.apps.dolphin` keeps your size as a small theme, to put on top of others or into `always`.
+- `show`, `status` and `diff` list it, and `save` keeps what you chose without changing Dolphin's settings.
+
+**What works differently**
+
+- The short name `dolphin` now has two meanings. Write `apps.dolphin` for how Dolphin behaves.
+- Files made with `retheme export` may need this version if you chose a size in Dolphin or left that part out. Older
+  ones then say that they need a newer retheme.
+- `apps.dolphin` no longer has the sizes. Themes you saved with it still bring them back.
+- `reset_zoom = false` from 0.6.0 still works: it's the same as a rule that excludes the part for all themes. But then
+  the theme's size isn't loaded at all, and if you name parts on the command line, those win over it, as with any
+  rule.
+
 ## 0.6.0
 
 **What works differently**

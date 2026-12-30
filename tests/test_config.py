@@ -23,13 +23,13 @@ def test_every_example_in_it_works(home):
     """Without their #, the defaults and each example are a valid configuration."""
     text = config.default()
     defaults = [line[1:] for line in text.splitlines() if re.match(r"#\w", line)]
-    assert defaults == ["always = []", "extra = []", "reset_zoom = true", f'repository = "{source.REPOSITORY}"']
+    assert defaults == ["always = []", "extra = []", f'repository = "{source.REPOSITORY}"']
     config.parse("\n".join(defaults))
     examples = [line[6:] for line in text.splitlines()
                 if re.match(r"#     (\[\[|\w+ = )", line)]  # fmt: skip
     assert len(examples) > 15
     parsed = config.parse("\n".join(examples))
-    assert len(parsed.load) == 7 and len(parsed.save) == 2 and parsed.always and parsed.extra
+    assert len(parsed.load) == 8 and len(parsed.save) == 2 and parsed.always and parsed.extra
 
 
 def test_rules_apply_from_top_to_bottom():

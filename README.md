@@ -211,8 +211,9 @@ origin = "builtin"
 exclude = ["panels", "menubar"]
 ```
 
-Themes also say how large icons are in Dolphin, in place of a size you chose there. If you need large icons
-whatever the theme, add `reset_zoom = false` above the first `[[load]]`.
+Themes also say how large icons are in Dolphin, in place of a size you chose there. That's a part, too:
+`retheme gruvbox:-look.apps.dolphin` leaves your size alone, and so does an `exclude` for all themes. To have your
+size on top of every theme, save it under a name for `always`: `retheme save mysize:look.apps.dolphin`.
 
 ### Older versions, and what needs what
 

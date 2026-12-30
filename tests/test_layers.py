@@ -150,10 +150,11 @@ def test_dolphins_size_of_icons_is_only_a_default(three):
     cli.main(["d"])
     assert KFile.read(default).get("IconsMode", "PreviewSize") == "32"
     assert not switch.changed(store.find("d"))
-    cli.main(["a"])  # has none
-    assert KFile.read(default).get("IconsMode", "PreviewSize") is None
-    cli.main(["undo"])
+    cli.main(["a"])  # does not have that part, so it stays
     assert KFile.read(default).get("IconsMode", "PreviewSize") == "32"
+    cli.main(["undo"])
+    cli.main(["undo"])
+    assert KFile.read(default).get("IconsMode", "PreviewSize") is None
     assert (three / "dolphinrc").read_text() == "[IconsMode]\nPreviewSize=96\n"
 
 
