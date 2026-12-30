@@ -15,7 +15,9 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
-from retheme import assets, choose, compare, config, jsonc, layout, paths, personal, source, state, store, switch
+from retheme import (
+    assets, choose, compare, config, jsonc, layout, live, paths, personal, source, state, store, switch,
+)  # fmt: skip
 from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import (
     APPLETS, BAR, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
@@ -329,6 +331,7 @@ def _quick(v: Layer, have: dict) -> list[Trouble]:
 
 def status(*, json_: bool) -> None:
     source = state.loaded()
+    live.write_layout()
     edits: dict[str, list[Change]] = {}
     notes: dict[str, Text] = {}
     for text in dict.fromkeys(source.values()):
@@ -474,6 +477,7 @@ def differ(old: Layer, new: Layer | None, *, json_: bool) -> bool:
         found = compare.differences(a, store.follow(new)[0])
         names = old.ref.short, new.ref.short
     else:
+        live.write_layout()
         found = {p: [Change(c.file, c.group, c.key, c.new, c.old) for c in cs]
                  for p, cs in switch.changed(a).items()}  # fmt: skip
         names = old.ref.short, "the desktop now"

@@ -46,6 +46,25 @@ def _emit(path: str, interface: str, signal: str, *args: str) -> None:
     _busctl("emit", path, interface, signal, *args)
 
 
+# ------------------------------------------------------------------ the layout on disk
+
+#: Anything written to this file in a script makes Plasma write all it has for it.
+_SIZES = ('const f = new ConfigFile("plasmashellrc"); f.group = "retheme"; '
+          'f.writeEntry("now", "1"); f.deleteEntry("now");')  # fmt: skip
+
+
+def write_layout(*, finish: bool = False) -> None:
+    """Have Plasma write down the panels now: it does so up to ten seconds after a change, and
+    until then only it knows them. ``finish``: leave its edit mode, if it is in it, which
+    writes the widgets, too."""
+    if not running(PLASMA[0]):
+        return
+    with contextlib.suppress(BusError):  # nobody else can say what is missing
+        if finish:
+            _busctl("set-property", *PLASMA, "editMode", "b", "false")
+        _busctl("call", *PLASMA, "evaluateScript", "s", _SIZES)
+
+
 # ------------------------------------------------------------------ wallpaper
 
 
