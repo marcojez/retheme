@@ -131,7 +131,7 @@ extra = ["~/.config/starship.toml"]
 
 # which parts a plain "retheme NAME" loads; without a rule, all of them
 [[load]]
-themes = "marco.*"
+themes = "work.*"
 exclude = ["shortcuts", "windows", "apps"]
 
 [[load]]
@@ -144,7 +144,7 @@ themes = "backup.*"
 include = ["all"]
 ```
 
-- `themes` is a regular expression for the whole name: `marco1` does not match `marco10`. `origin` is
+- `themes` is a regular expression for the whole name: `work1` does not match `work10`. `origin` is
   optional.
 - All rules that match apply, from top to bottom. `include` chooses these parts instead of the ones so
   far, `exclude` takes parts away.
