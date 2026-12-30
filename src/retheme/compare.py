@@ -23,9 +23,13 @@ _VERSIONED = re.compile(rf"(Retheme\w*(?:-[a-z]\w*)?|org\.retheme\.\w+)"
                         rf"-(?:{paths.VERSION}|[0-9a-f]{{{paths.SHORT}}})(?![0-9a-f])")  # fmt: skip
 
 
+#: a baked theme's files for Konsole, which have no version
+_TERMINAL = re.compile(r"(Retheme-[\w-]+?)-[0-9a-f]{8}(?=\.(?:profile|colorscheme))")
+
+
 def unversioned(text: str) -> str:
     """Names of retheme's files without their version."""
-    return _VERSIONED.sub(r"\1", text)
+    return _TERMINAL.sub(r"\1", _VERSIONED.sub(r"\1", text))
 
 
 def _flat(content: Content) -> dict[tuple[str, str, str], str]:
@@ -90,7 +94,7 @@ def troubles(v: Layer, have: dict | None = None) -> list[Trouble]:
     gone = {t.text.partition(" is gone")[0] for t in more}
     for ref, parts in store.links(v).items():
         top = store.newest(ref.name)
-        if top and top.hash != ref.hash and ref.short not in gone:
+        if top and top.hash != ref.hash and ref.name != v.name and ref.short not in gone:
             names = ",".join(p.strip() for p in parts)
             out.append(Trouble("note", parts[0], f"{ref.short} is not the newest {ref.name}",
                                f"to use {top.ref.short}: retheme {v.name} {ref.name}:{names}, "
@@ -131,10 +135,10 @@ def configuration() -> Iterator[Trouble]:
 # ------------------------------------------------------------------ what can go
 
 
-def unneeded(always: Iterable[Ref]) -> list[Layer]:
-    """Versions that are neither the newest nor needed by anything."""
+def unneeded(always: Iterable[Ref], undo: bool = True) -> list[Layer]:
+    """Versions that are neither the newest nor needed by anything. ``undo``: undo steps count."""
     roots = {*map(Ref.parse, state.loaded().values()), *always}
-    for folder in state.undo_entries():
+    for folder in state.undo_entries() if undo else ():
         roots |= set(store.links(Layer.load(folder)))
     everything = list(store.every())
     roots |= {v.ref for name in store.names() if (v := store.newest(name))}

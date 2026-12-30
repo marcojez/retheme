@@ -15,6 +15,8 @@ What a theme is, and the rules, are in [layers.md](layers.md). In the code:
 | `kconfig.py`, `jsonc.py` | edit KDE's and VS Code's settings files |
 | `assets.py`, `archive.py` | what a theme needs; packing and unpacking it |
 | `source.py`, `fetch.py` | origins, the index of the repository, downloads; `install` and `update` |
+| `bake.py` | copies what a theme takes from others into it |
+| `program.py` | updates retheme itself, with pipx |
 | `compare.py`, `show.py`, `cli.py` | differences, problems, and what is printed |
 | `migrate.py` | takes over what 0.1 and 0.2 kept |
 
@@ -65,19 +67,22 @@ for each version with its `theme.json` and files, and `assets/`. It also reads z
   and `extra` are copied unchanged, so paths inside them are not adapted.
 - A pack may only add to the folders in `PLACES`, and everything is unpacked aside and compared
   with its hashes first, so a damaged one leaves nothing behind.
-- Icons and fonts the system has are not added. `brought.json` lists the ones that were, and for which
-  versions, so that they go with the last of these.
+- Icons and fonts the system has are not added. `brought.json` lists the ones that were, and which versions use
+  them. Before one is removed, `store._take_back` looks for users again, in all versions, undo steps and the desktop: a
+  theme that came later may use what was there already.
 
 Downloads (`source.download`) follow redirections, but not from `https` to `http`, and stop at a size limit.
-`index.json` of the repository is kept, so that `list` can show what there is without the network.
+`index.json` of the repository is kept, so that retheme can say without the network that a theme exists but is
+not installed.
 
 ## Seen while testing (Plasma 6.7)
 
 How the default themes are drawn, and what that has to work around, is in
 [their repository](https://github.com/marcojez/retheme-default-themes/blob/main/docs/drawing.md).
 
+- The title bar plugin that most default themes use, `org.kde.kwin.aurorae.v2`, exists since Plasma 6.6.
 - KWin and Plasma see a font only if it was installed before they started. After the first
-  `retheme install`, log in again if a title bar or the clock shows the wrong font.
+  installation, log in again if a title bar or the clock shows the wrong font.
 - plasmashell's own text ignores font changes until restarted, hence the restart.
 - Konsole reads its default profile when it starts. Open tabs, windows (for new tabs) and the
   terminal panels of Dolphin and Kate are told over D-Bus, unless the user chose their profile

@@ -198,12 +198,29 @@ A theme depends on the versions its parts point to, and on themes whose files it
 - If the whole theme is gone, loading stops; `--force` goes on and leaves those parts as they are.
 - `retheme clean` removes the versions nothing needs. It keeps the newest of each theme, those in use,
   in the configuration or in undo steps, and all that these depend on. It lists the rest and asks.
+- `retheme clean --undo` deletes the undo steps, too, and what only they needed. It shows them with their dates
+  first: a step can be the only copy of a desktop that was never saved.
+
+**Baking** makes a theme independent. `retheme bake mine` replaces its pointers by their content, with a copy of
+the files this names, and stores that as a new version.
+
+- With parts (`mine:fonts`), only these are baked. Several themes are baked one by one, not into one.
+- The files keep their names, except for the version in them, so the look is the same. Konsole's have no version in
+  their names, so they get the start of the theme's own number: `Retheme-win95-4bd36f8e`.
+- Copied are files that belong to a theme's version, small fonts included, with their licences. Icon themes, pointers
+  and fonts that came along with a pack or are the system's stay shared: they are big, the same for many
+  themes, and kept as long as anything uses them.
+- Installed themes are read-only, and an older version would become the newest one: both need `--name`.
+- `theme.json` notes in `baked` where each part was from. This is not part of the hash.
+- The older version of the theme and undo steps still need the others. `bake` ends with what is in the way of
+  removing them.
+- Saving a baked theme again points to the baked version for what did not change.
 
 ## Looking into themes
 
 | Command | Shows |
 |---|---|
-| `list` | all themes: origin, number of versions, which are in use, which have problems |
+| `list` | the themes that are here: origin, number of versions, which are in use, which have problems |
 | `status` | the desktop now: its layers, which part came from which, and what was changed since |
 | `show THEME` | one theme: origin, date, its parts with their values in words, and problems |
 | `deps THEME` | what it depends on, as a tree; `--reverse`: what depends on it |

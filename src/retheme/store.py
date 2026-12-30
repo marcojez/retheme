@@ -24,7 +24,8 @@ from pathlib import Path
 
 from retheme import assets, paths, source, state
 from retheme.kconfig import write_atomic
-from retheme.layers import FILE, Change, Content, Layer, Ref, digest, placed, stored
+from retheme.layers import FILE, Change, Content, Layer, Ref, capture, digest, placed, stored
+from retheme.parts import expand, phrase
 
 RETHEME = "retheme"  # the family of the default themes
 DECORATION = ("kwinrc", "org.kde.kdecoration2")
@@ -139,9 +140,7 @@ def add(layer: Layer, files: Mapping[str, bytes] | None = None, *, dated: bool =
         if last and last.hash == layer.hash:
             layer.date, layer.folder = last.date, last.folder
             return False
-        for name, content in (files or {}).items():
-            target = paths.place(paths.local(name, layer.hash), placed(fresh))
-            write_atomic(target, _named(content, layer.hash))
+        write_files(fresh, files or {}, layer.hash)
         layer.date = layer.date or now()
         if last and not dated and age(layer.date) <= age(last.date):
             layer.date = now()
@@ -154,10 +153,16 @@ def add(layer: Layer, files: Mapping[str, bytes] | None = None, *, dated: bool =
     return True
 
 
+def write_files(folder: Path, files: Mapping[str, bytes], version: str) -> None:
+    """A version's files for KDE's folders, where it keeps them."""
+    for name, content in files.items():
+        write_atomic(paths.place(paths.local(name, version), placed(folder)), _named(content, version))
+
+
 def put(layer: Layer, files: Mapping[str, bytes]) -> tuple[Layer, bool]:
     """Keep a theme that brings files of its own, and put these in place. Returns it, and whether it
     is new. Never replaces a file in KDE's folders that retheme did not write."""
-    layer.assets = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    layer.assets = digests(files)
     new = add(layer, files)
     v = get(layer.ref)
     if v is None:
@@ -169,6 +174,24 @@ def put(layer: Layer, files: Mapping[str, bytes]) -> tuple[Layer, bool]:
             remove([v.ref])
         raise
     return v, new
+
+
+def digests(files: Mapping[str, bytes]) -> dict[str, str]:
+    return {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+
+
+def unversioned(v: Layer) -> dict[str, bytes]:
+    """The files a version brings, as they were before it had a hash. Its settings, too, from now on."""
+    where = placed(Path(str(v.folder)))
+    files = {name: _unnamed(paths.place(paths.local(name, v.hash), where).read_bytes(), v.hash)
+             for name in v.assets}  # fmt: skip
+    mark = f"-{paths.VERSION}"
+    for part, c in v.parts.items():
+        v.parts[part] = replace(
+            c, settings=paths.renamed(c.settings, v.hash, mark), package=paths.renamed(c.package, v.hash, mark),
+            wallpapers=[replace(w, config=paths.renamed(w.config, v.hash, mark)) for w in c.wallpapers],
+        )  # fmt: skip
+    return files
 
 
 def rewrite(v: Layer, **facts: str) -> None:
@@ -305,8 +328,8 @@ def renamed(content: Content, version: Layer, part: str = "") -> Content:
         tuple(f"{name}{new}" for name in names)
     ):
         # it may be another kind of title bar by now
-        there = version.parts[part].settings[DECORATION[0]][DECORATION[1]]
-        group.update({k: there[k] for k in ("library", "theme")})
+        there = version.parts[part].settings.get(DECORATION[0], {}).get(DECORATION[1], {})
+        group.update({k: there[k] for k in ("library", "theme") if k in there})
     return out
 
 
@@ -340,8 +363,11 @@ def reasons(always: Iterable[Ref] = ()) -> dict[Ref, list[str]]:
         if why not in out.setdefault(ref, []):
             out[ref].append(why)
 
-    for text in state.loaded().values():
-        note(Ref.parse(text), "the desktop now")
+    now: dict[str, list[str]] = {}
+    for part, text in state.loaded().items():
+        now.setdefault(text, []).append(part)
+    for text, parts in now.items():
+        note(Ref.parse(text), f"the desktop now ({phrase(parts)})")
     for ref in always:
         note(ref, "“always” in the configuration")
     for number, folder in enumerate(state.undo_entries(), 1):
@@ -354,10 +380,11 @@ def reasons(always: Iterable[Ref] = ()) -> dict[Ref, list[str]]:
 
 
 def remove(refs: Iterable[Ref]) -> None:
-    """Delete versions, and their files in KDE's folders."""
+    """Delete versions, and their files in KDE's folders. Icons and fonts that packs brought go, too,
+    when nothing uses them any more."""
+    refs = list(refs)
     for ref in refs:
         _unplace(ref, fonts=True)
-        _take_back(ref)
         folder = paths.themes() / ref.name / ref.hash
         shutil.rmtree(folder, ignore_errors=True)
         if folder.parent.is_dir() and not any(folder.parent.iterdir()):
@@ -365,6 +392,7 @@ def remove(refs: Iterable[Ref]) -> None:
         back = newest(ref.name)
         if back and back.assets:
             place(back)
+    _take_back(refs)
 
 
 # ------------------------------------------------------------------ KDE's folders
@@ -412,22 +440,66 @@ def _set_brought(entries: Mapping[str, list[str]]) -> None:
     write_atomic(_brought_file(), text.encode())
 
 
-def _take_back(ref: Ref) -> None:
-    """Delete what only this version had brought."""
-    entries = brought()
-    if not any(str(ref) in owners for owners in entries.values()):
-        return
-    for name, owners in list(entries.items()):
-        if str(ref) in owners:
-            owners.remove(str(ref))
-        if not owners:
-            del entries[name]
-            target = paths.place(name)
-            if target.is_dir() and not target.is_symlink():
-                shutil.rmtree(target, ignore_errors=True)
-            else:
-                target.unlink(missing_ok=True)
-    _set_brought(entries)
+def _take_back(refs: Iterable[Ref]) -> None:
+    """Delete what only these versions had brought. What something still uses stays, and is noted as
+    brought by that: it may have been there already when that came."""
+    entries, gone = brought(), {str(r) for r in refs}
+    before = {name: list(owners) for name, owners in entries.items()}
+    for owners in entries.values():
+        owners[:] = [o for o in owners if o not in gone]
+    free = [name for name, owners in entries.items() if not owners]
+    users = _users(free) if free else {}
+    for name in free:
+        if name in users:
+            entries[name] = users[name]
+            continue
+        del entries[name]
+        target = paths.place(name)
+        if target.is_dir() and not target.is_symlink():
+            shutil.rmtree(target, ignore_errors=True)
+        else:
+            target.unlink(missing_ok=True)
+    if entries != before:
+        _set_brought(entries)
+
+
+def _users(names: Iterable[str]) -> dict[str, list[str]]:
+    """Which of these icons, fonts and so on are in use -> by which versions. The desktop and the undo
+    steps count as well, but are not named."""
+    names, have = list(names), assets.font_files()
+    now = capture("now", expand(["look", "panels", "desktop"]))
+    layers = [("", now), *(("", Layer.load(f)) for f in state.undo_entries())]
+    out: dict[str, list[str]] = {}
+    for user, layer in (*layers, *((str(v.ref), v) for v in every())):
+        for name in _used(follow(layer)[0], names, have):
+            out.setdefault(name, []).extend([user] if user else [])
+    return out
+
+
+def _used(layer: Layer, names: Iterable[str], have: Mapping[str, list[assets.Face]]) -> list[str]:
+    """Those of these portable names that a theme (followed) uses."""
+    with visible(layer):
+        found = [p for n in (*assets.needs(layer, have=have), *assets.extras(layer, have=have)) for p in n.found]
+    text = json.dumps([c.stored() for c in layer.parts.values()], ensure_ascii=False)
+    found += [face.path for family, faces in have.items() if family in text for face in faces]
+    icons = {p for p in found if p.parent.name in ("icons", ".icons")}
+    if any("icons/" in name for name in names):
+        found += [other for p in icons for other in assets.linked(p)]
+    mine = {n for p in found if (n := _portable(p))}
+    return [name for name in names if any(n == name or n.startswith(f"{name}/") for n in mine)]
+
+
+def _portable(path: Path) -> str:
+    try:
+        return paths.name(path)
+    except ValueError:  # not in the home folder
+        return ""
+
+
+def shared(layer: Layer) -> list[str]:
+    """What a theme (followed) uses of the icons, fonts and so on that packs brought."""
+    names = brought()
+    return [name.rpartition("/")[2] for name in _used(layer, names, assets.font_files())] if names else []
 
 
 def _is_font(name: str) -> bool:
@@ -461,7 +533,7 @@ def place(v: Layer, terminal: bool = False) -> set[str]:
             if target.read_bytes() == content:
                 continue
             if paths.VERSION not in plain:  # a name that several versions share
-                if _is_font(name) and not newer:
+                if _is_font(name) and (v.baked or not newer):  # a baked theme has a copy of someone's
                     continue
                 if not _is_font(name) and not (terminal or (newer and not others)):
                     continue
@@ -544,33 +616,41 @@ def missing(layer: Layer, have: dict | None = None) -> list[Trouble]:
 
 def note_uses(layer: Layer) -> None:
     """Find which of retheme's files the settings name, and note whose they are."""
-    entries = register() | brought()
+    entries, have = register() | brought(), assets.font_files()
     preferred = closure(Ref.parse(r) for r in state.loaded().values())
     dates: dict[str, float] = {}
     for part in layer.parts.values():
         part.uses = []
 
-    def rank(text: str) -> tuple[bool, float]:
+    def rank(text: str) -> tuple[bool, bool, float]:
         ref = Ref.parse(text)
         if text not in dates:
             v = get(ref)
             dates[text] = age(v.date) if v else -1
-        return ref in preferred, dates[text]
+        return ref.name == layer.name, ref in preferred, dates[text]
+
+    def note(part: str, path: Path) -> None:
+        name = _portable(path)
+        owners = {o for n, os in entries.items() for o in os
+                  if name and (n == name or n.startswith(f"{name}/") or name.startswith(f"{n}/"))}  # fmt: skip
+        uses = layer.parts[part].uses
+        if owners and not owners & set(uses):
+            uses.append(max(owners, key=rank))
 
     own = layer.only([p for p, c in layer.parts.items() if not c.pointer])
-    for need in (*assets.needs(own), *assets.extras(own)):
-        for path in need.found:
-            try:
-                name = paths.name(path)
-            except ValueError:
-                continue
-            owners = {o for n, os in entries.items() if n == name or n.startswith(f"{name}/")
-                      for o in os}  # fmt: skip
-            if not owners or need.part not in layer.parts:
-                continue
-            uses = layer.parts[need.part].uses
-            if not owners & set(uses):
-                uses.append(max(owners, key=rank))
+    for need in (*assets.needs(own, have=have), *assets.extras(own, have=have)):
+        for path in need.found if need.part in layer.parts else ():
+            note(need.part, path)
+    # panels and programs name pictures by their path, and fonts in ways of their own
+    fonts = {f: faces for f, faces in have.items() if any(_portable(x.path) for x in faces)}
+    inside = re.compile(rf"(?:{re.escape(str(paths.data()))}|{re.escape(str(paths.config()))})/[^\"\\]+")
+    for part, content in own.parts.items():
+        text = json.dumps(content.stored(), ensure_ascii=False)
+        for path in dict.fromkeys(inside.findall(text)):
+            note(part, Path(path.rstrip("/")))
+        for faces in (faces for f, faces in fonts.items() if f in text):
+            for face in faces:
+                note(part, face.path)
 
 
 def link(layer: Layer, changed) -> None:
@@ -586,7 +666,8 @@ def link(layer: Layer, changed) -> None:
             continue
         content = whole.parts[part]
         target = content.pointer or text
-        if Ref.parse(target).name != layer.name:
+        if Ref.parse(target).name != layer.name or get(Ref.parse(target)).assets:
+            # (the desktop names the files of just that version)
             layer.parts[part] = Content(pointer=target, theme=content.theme)
         elif not content.pointer:  # its own: exactly as it was, not as Plasma has rearranged it
             uses = [u for u in content.uses if u != text]

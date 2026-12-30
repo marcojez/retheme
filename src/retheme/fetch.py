@@ -12,7 +12,7 @@ from urllib.parse import urljoin
 from retheme import paths, source, store
 from retheme.archive import Pack, Report, opened
 from retheme.config import Config
-from retheme.layers import Layer
+from retheme.layers import Layer, Ref
 
 #: asks whether to go on with a pack from elsewhere: its name, programs and unusual parts
 Ask = Callable[[str, list[str], list[str]], bool]
@@ -26,11 +26,13 @@ class Result:
     reports: list[Report] = field(default_factory=list)
     current: list[str] = field(default_factory=list)  # nothing to do for these
     refused: list[str] = field(default_factory=list)
+    themes: list[Ref] = field(default_factory=list)  # all that were asked for, in that order
 
 
 class Fetcher:
-    def __init__(self, settings: Config, ask: Ask, say: Say) -> None:
-        self.settings, self.ask, self.say = settings, ask, say
+    def __init__(self, settings: Config, ask: Ask, say: Say, single: bool = False) -> None:
+        """``single``: refuse packs with several themes."""
+        self.settings, self.ask, self.say, self.single = settings, ask, say, single
         self.result = Result()
         self._index: dict[str, source.Entry] | None = None
 
@@ -51,7 +53,7 @@ class Fetcher:
             file = Path(wanted).expanduser()
             if not file.is_file():
                 raise source.SourceError(f"there is no file {wanted}")
-            self._take(file, str(file), source.of_file(file), name)
+            self._note(self._take(file, str(file), source.of_file(file), name))
         else:
             theme, _, version = wanted.partition("@")
             if theme not in self.index:
@@ -72,11 +74,15 @@ class Fetcher:
             here = next((v for v in store.versions(name) if v.hash == pack.version), None)
         if here and not version:  # the newest there is the newest here, whatever the dates say
             store.make_newest(here)
+        self.result.themes += [here.ref] if here else []
 
     def from_address(self, address: str, name: str | None = None) -> None:
         if address.lower().startswith("http:"):
             self.say(f"warning: {address} is not encrypted: anyone on the way could change what you get")
-        self._download(address, address, name)
+        self._note(self._download(address, address, name))
+
+    def _note(self, found: list[Ref]) -> None:
+        self.result.themes += found
 
     def update(self, names: Iterable[str]) -> None:
         """Newer versions of these themes, each from where it came."""
@@ -102,28 +108,34 @@ class Fetcher:
 
     # -------------------------------------------------------------- getting it
 
-    def _download(self, address: str, origin: str, name: str | None, pack: source.Pack | None = None) -> None:
+    def _download(self, address: str, origin: str, name: str | None,
+                  pack: source.Pack | None = None) -> list[Ref]:  # fmt: skip
         size = f" ({pack.size / 1e6:.1f} MB)" if pack and pack.size else ""
         self.say(f"Downloading {pack.name if pack else address}{size}")
         paths.themes().mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix=".download-", dir=paths.themes()))
         try:
             source.download(address, folder / "pack", pack.sha256 if pack else None)
-            self._take(folder / "pack", address, origin, name)
+            return self._take(folder / "pack", address, origin, name)
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    def _take(self, file: Path, called: str, origin: str, name: str | None) -> None:
+    def _take(self, file: Path, called: str, origin: str, name: str | None) -> list[Ref]:
         with opened(file, called) as pack:
+            if self.single and len(pack.main) > 1:
+                raise source.SourceError(
+                    f"{called} has {len(pack.main)} themes, so --load does not say which to load; install it "
+                    f"without, then: retheme NAME ({', '.join(v.name for v in pack.main)})")  # fmt: skip
             pack.name(name)
             if not self.settings.trusts(origin) and not self._wanted(pack, called):
                 self.result.refused.append(called)
-                return
+                return []
             report = pack.take(origin)
         if report.main and all(r.short in report.kept for r in report.main):
             self.result.current += [r.short for r in report.main]
         else:
             self.result.reports.append(report)
+        return report.main
 
     def _wanted(self, pack: Pack, called: str) -> bool:
         if all((here := store.get(v.ref)) and not store.damage(here) for v in pack.main):

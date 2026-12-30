@@ -11,7 +11,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import packs
 import pytest
 
-from retheme import archive, choose, cli, config, paths, source, store
+from retheme import archive, choose, cli, config, paths, source, state, store
 from retheme.layers import Content, Layer
 
 
@@ -110,7 +110,7 @@ def test_all_default_themes_and_one(site, capsys):
     assert "Load it with: retheme amiga" in capsys.readouterr().out
     assert not (paths.config() / "kdeglobals").exists(), "installing loads nothing"
     Quiet.asked.clear()
-    cli.main(["install"])
+    cli.main(["install", "--all"])
     assert store.names() == ["amiga", "win95"]
     assert Quiet.asked == ["/repo/index.json", "/repo/win95.tar.gz"], "nothing twice"
     said = capsys.readouterr().out
@@ -139,7 +139,7 @@ def test_an_update_is_not_called_incomplete(site, capsys, monkeypatch):
 
 def test_an_update_and_an_older_version(site, capsys):
     site.publish()
-    cli.main(["install"])
+    cli.main(["install", "--all"])
     old = store.newest("win95")
     site.publish(win95=packs.NEW_PROFILE)
     cli.main(["win95"])
@@ -217,7 +217,35 @@ def test_icons_added_to_a_pack_arrive_and_go(site, monkeypatch):
     with pytest.raises(SystemExit, match="needed by mine@"):
         cli.main(["remove", "win95"])
     cli.main(["remove", "mine", "--force"]), cli.main(["remove", "win95"])
+    assert here.exists() and store.brought() == {"data/icons/New": []}, "the desktop has them"
+    (paths.config() / "kdeglobals").write_text("[Icons]\nTheme=breeze\n")
+    plain("other"), cli.main(["remove", "other"])
     assert not here.exists() and not here.parent.exists() and store.brought() == {}
+
+
+def test_icons_stay_while_any_theme_uses_them(site):
+    """Also if they were there already when that theme came, so that it did not bring them."""
+    icons = Content({"kdeglobals": {"Icons": {"Theme": "Dark"}}})
+    packed = {}
+    for name, about in (("Dark", "Inherits=Light"), ("Light", ""), ("Linked", "")):
+        packed[f"data/icons/{name}"] = folder = site.tmp / "made" / name
+        folder.mkdir(parents=True)
+        (folder / "index.theme").write_text(f"[Icon Theme]\nName={name}\n{about}\n")
+    (site.tmp / "made/Light/a.svg").symlink_to("../Linked/index.theme")
+    site.go("maker")
+    for name in ("one", "two"):
+        archive.write(site.folder / f"{name}.tar.gz", [plain(name, look_icons=icons)], packed)
+    site.go("user")
+    cli.main(["install", f"{site.url}/one.tar.gz", f"{site.url}/two.tar.gz"])
+    entries = store.brought()
+    assert sorted(entries) == sorted(packed)
+    one, two = store.newest("one"), store.newest("two")
+    store._set_brought({n: [str(one.ref)] for n in entries})  # as if the others had been the user's own
+    cli.main(["remove", "one"])
+    assert store.brought() == {n: [str(two.ref)] for n in entries}
+    assert all(paths.place(n).exists() for n in packed)
+    cli.main(["remove", "two"])
+    assert store.brought() == {} and not any(paths.place(n).exists() for n in packed)
 
 
 def test_icons_of_the_users_own_stay(site):
@@ -266,7 +294,7 @@ def test_what_is_known_without_the_network(site, capsys):
     capsys.readouterr()
     cli.main(["list"])
     said = capsys.readouterr().out
-    assert "win95" in said and "not installed" in said
+    assert "amiga" in said and "win95" not in said, "only what is here"
     with pytest.raises(SystemExit, match="win95 is not installed; run: retheme install win95"):
         cli.main(["win95"])
     for name in ("win95", "amiga"):
@@ -287,6 +315,77 @@ def test_a_broken_repository_changes_nothing(site, break_it, why):
     with pytest.raises(SystemExit, match=why):
         cli.main(["install", "amiga"])
     assert store.names() == [] and not list(paths.themes().glob(".*"))
+
+
+def test_what_there_is_to_install(site, capsys):
+    site.publish()
+    cli.main(["install", "win95"])
+    old = store.newest("win95")
+    site.publish(win95=packs.NEW_PROFILE)
+    cli.main(["install", "amiga"])
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as end:
+        cli.main(["install"])
+    said = capsys.readouterr().out
+    assert end.value.code == 2 and "Nothing was installed" in said and "retheme install --all" in said
+    cli.main(["install", "--list"])
+    listed = capsys.readouterr().out
+    assert said.startswith(listed) and "2 themes" in listed
+    lines = {x.split()[0]: x for x in listed.splitlines() if x.startswith(" ")}
+    assert "installed" in lines["amiga"] and "newer than yours" in lines["win95"] and " MB" in lines["amiga"]
+    cli.main(["install", "--list", "--json"])
+    data = {x["name"]: x for x in json.loads(capsys.readouterr().out)}
+    assert data["amiga"]["installed"] and data["win95"]["update"] and data["win95"]["version"] != old.hash
+    assert store.names() == ["amiga", "win95"] and store.newest("win95").hash == old.hash
+
+
+@pytest.mark.parametrize("args, why", [
+    (["--all", "amiga"], "--all goes without names"), (["--list", "amiga"], "--list goes without names"),
+    (["--all", "--list"], "either --all or --list"), (["--load"], "name what to install"),
+    (["--load", "--all"], "name what to install"), (["--json"], "--json goes with --list"),
+    (["--name", "x"], "--name is for a single theme"),
+])  # fmt: skip
+def test_what_does_not_go_together(site, args, why):
+    with pytest.raises(SystemExit, match=why):
+        cli.main(["install", *args])
+    assert Quiet.asked == []
+
+
+def test_installing_and_loading(site, capsys):
+    site.publish()
+    icons = Content({"kdeglobals": {"Icons": {"Theme": "Cool"}}})
+    site.made(lambda: plain(look_icons=icons), "cool.tar.gz")
+    cli.main(["install", "--load", "amiga", f"{site.url}/cool.tar.gz"])
+    said = capsys.readouterr().out
+    assert "Loaded" in said and "Load it with" not in said
+    used = {p: r.partition("@")[0] for p, r in state.loaded().items()}
+    assert used["look.icons"] == "cool" and used["look.colors"] == "amiga"
+    old = store.newest("amiga")
+    cli.main(["undo"])
+    # what is here already is only loaded; an older version is, too
+    cli.main(["install", "--load", "amiga"])
+    assert state.current() == "amiga"
+    site.publish(amiga={"data/konsole/Retheme-amiga.profile": b"[General]\nName=New\n"})
+    cli.main(["update"])
+    cli.main(["install", "--load", f"amiga@{old.hash[:7]}"])
+    assert state.loaded()["look.colors"] == str(old.ref)
+
+
+def test_a_pack_with_several_themes_is_not_loaded(site):
+    site.go("maker")
+    archive.export([plain("one"), plain("two", look_icons=SHORTCUTS)], site.folder / "both.tar.gz")
+    site.go("user")
+    with pytest.raises(SystemExit, match="has 2 themes, so --load .* retheme NAME .*one, two"):
+        cli.main(["install", "--load", f"{site.url}/both.tar.gz"])
+    assert store.names() == [] and state.loaded() == {}
+
+
+def test_nothing_is_loaded_if_the_answer_is_no(site, monkeypatch):
+    site.made(lambda: plain(look_icons=SHORTCUTS, shortcuts_windows=SHORTCUTS), "cool.tar.gz")
+    monkeypatch.setattr("sys.stdin", open("/dev/null"))
+    with pytest.raises(SystemExit):
+        cli.main(["install", "--load", f"{site.url}/cool.tar.gz"])
+    assert store.names() == [] and state.loaded() == {}
 
 
 def test_names_that_are_not_there(site):
