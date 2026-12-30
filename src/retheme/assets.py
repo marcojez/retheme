@@ -8,7 +8,6 @@ import re
 import subprocess
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 from retheme import paths
@@ -360,20 +359,14 @@ def plugins() -> list[Path]:
     return [p for p in (*own, *usual) if p.is_dir()]
 
 
-@cache
-def _plugin_files(folders: tuple[Path, ...]) -> list[Path]:
-    kinds = "styles", "org.kde.kdecoration3"
-    return [f for folder in folders for kind in kinds for f in sorted(folder.glob(f"{kind}/*.so"))]
-
-
 def compiled(s: Layer) -> Iterator[Need]:
     """The widget style and the plugin for title bars, which no pack can bring: they are made for one
     version of Qt and Plasma."""
-    folders = tuple(plugins())
+    folders = plugins()
 
     def need(part: str, what: str, name: str, pattern: str) -> Iterator[Need]:
         if folders and part in s.parts:
-            found = next((f for f in _plugin_files(folders)
+            found = next((f for folder in folders for f in sorted(folder.glob(f"{pattern.partition('/')[0]}/*.so"))
                           if re.fullmatch(pattern, f"{f.parent.name}/{f.name}", re.IGNORECASE)), None)  # fmt: skip
             yield Need(what, name, (found,) if found else (), part)
 
@@ -384,7 +377,7 @@ def compiled(s: Layer) -> Iterator[Need]:
     library = s.value("kwinrc", "org.kde.kdecoration2", "library")
     if library:
         yield from need("look.titlebars.style", "title bar plugin", library,
-                        rf"org\.kde\.kdecoration3/{re.escape(library)}\.so")  # fmt: skip
+                        rf"org.kde.kdecoration3/{re.escape(library)}\.so")  # fmt: skip
 
 
 def how_to_get(need: Need) -> str:
