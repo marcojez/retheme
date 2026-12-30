@@ -15,7 +15,7 @@ from rich.table import Table
 from rich.text import Text
 from rich.tree import Tree
 
-from retheme import assets, choose, compare, config, jsonc, layout, paths, personal, state, store, switch
+from retheme import assets, choose, compare, config, jsonc, layout, paths, personal, source, state, store, switch
 from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import (
     APPLETS, BAR, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
@@ -185,18 +185,15 @@ def _draw(top: str | Text, names: Iterable[str], label: Callable[[str], Text | N
     return root
 
 
-ORIGINS = {"builtin": "comes with retheme", "snapshot": "saved here", "imported": "imported"}
-
-
-def theme(v: Layer, *, left_out: Iterable[str], installed: bool, json_: bool) -> None:
+def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
     """One theme. ``left_out``: the parts that the configuration does not load."""
     whole, _ = store.follow(v)
-    trouble = compare.troubles(v) if installed else []
+    trouble = compare.troubles(v)
     left_out = list(left_out)
     if json_:
         as_json({
             "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
-            "date": v.date, "installed": installed, "parts": {
+            "date": v.date, "parts": {
                 p: {"value": words(whole, p), "from": c.pointer or None,
                     "uses": [u for u in c.uses if u != str(v.ref)]}
                 for p, c in whole.parts.items()},
@@ -209,14 +206,11 @@ def theme(v: Layer, *, left_out: Iterable[str], installed: bool, json_: bool) ->
         head.append(f" @{v.ref.short.partition('@')[2]}", "dim not bold")
     if v.title not in ("", v.name):
         head.append(f"  {v.title}", "not bold")
-    facts = [ORIGINS.get(v.origin, v.origin), when(v.date)]
-    if installed:
-        have = [x.hash for x in store.versions(v.name)]
-        place = have.index(v.hash) if v.hash in have else 0
-        facts.append("the only version" if len(have) == 1 else f"newest of {len(have)} versions"
-                     if not place else f"{_count(place, 'version')} before the newest")  # fmt: skip
-    else:
-        facts.append(f"not installed: retheme install {v.name}")
+    facts = [source.words(v.origin), when(v.date)]
+    have = [x.hash for x in store.versions(v.name)]
+    place = have.index(v.hash) if v.hash in have else 0
+    facts.append("the only version" if len(have) == 1 else f"newest of {len(have)} versions"
+                 if not place else f"{_count(place, 'version')} before the newest")  # fmt: skip
     head.append("  " + " · ".join(f for f in facts if f), "dim not bold")
     out.print(head)
     if out.color_system and (colours := strip(whole)):
@@ -249,21 +243,25 @@ def theme(v: Layer, *, left_out: Iterable[str], installed: bool, json_: bool) ->
 
 
 def themes(*, json_: bool) -> None:
-    from retheme.install import manifest
-    from retheme.theme import themes as builtin
-
     have = assets.font_files()
     used: dict[str, list[str]] = {}
     for part, text in state.loaded().items():
         used.setdefault(Ref.parse(text).name, []).append(part)
     rows: list[tuple[str, Layer, int]] = []
-    for t in builtin().values():
-        found = store.versions(t.id)
-        rows.append((f"{t.group} themes", found[0] if found else manifest(t), len(found)))
-    for name in store.names():
-        if name not in builtin():
-            found = store.versions(name)
-            heading = "Imported" if found[0].origin == "imported" else "Saved by you"
+    known, here = source.known(), {n: store.versions(n) for n in store.names()}
+    for name, about in known.items():
+        found = here.get(name)
+        if not found:
+            v = Layer(name, origin=source.standard(name), title=about.title)
+            rows.append((f"{about.group} themes", v, 0))
+        elif source.is_default(found[0].origin):
+            rows.append((f"{about.group} themes", found[0], len(found)))
+    listed = {v.name for _, v, _ in rows}
+    for name, found in here.items():
+        if name not in listed:
+            origin = found[0].origin
+            heading = ("Default themes" if source.is_default(origin) else "Saved by you"
+                       if origin == source.SNAPSHOT else f"Installed {source.words(origin)}")  # fmt: skip
             rows.append((heading, found[0], len(found)))
     wrong = {v.name: [t for t in _quick(v, have) if t.kind != "note"] if n else []
              for _, v, n in rows}  # fmt: skip
@@ -275,6 +273,8 @@ def themes(*, json_: bool) -> None:
         } for _, v, n in rows])  # fmt: skip
         return
     out = console()
+    if not here:
+        out.print("There are no themes here yet. To get the default ones: retheme install")
     for heading in dict.fromkeys(h for h, _, _ in rows):
         out.print(f"[bold]{escape(heading)}[/]")
         table = Table.grid(padding=(0, 2, 0, 0))
@@ -285,7 +285,7 @@ def themes(*, json_: bool) -> None:
             if wrong[v.name]:
                 kind = min(wrong[v.name], key=lambda t: list(SIGNS).index(t.kind)).kind
                 note = Text(f"{SIGNS[kind][0]} {_sum(wrong[v.name])}", SIGNS[kind][1])
-            more = v.title if v.origin == "builtin" else phrase(v.parts)
+            more = v.title if source.is_default(v.origin) else phrase(v.parts)
             cells = [Text(f" {mark}", "green bold"), Text(v.name, "bold" if mark != " " else ""),
                      Text(more), note]  # fmt: skip
             if out.color_system:

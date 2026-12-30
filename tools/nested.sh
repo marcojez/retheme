@@ -14,20 +14,16 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 work=$(realpath "$1"); script=$(realpath "$2"); shift 2
 home=$work/home; run=$work/run
 mkdir -p "$home/.local/share/fonts" "$home/.config" "$run"; chmod 700 "$run"
-# the user's own Iosevka and icons, which some themes expect on the system
 if [ -n "${NESTED_LINK:-}" ]; then
   rmdir "$home/.local/share/fonts" 2>/dev/null || true
   for d in fonts icons aurorae kwin plasma color-schemes konsole wallpapers; do
     [ -e "$home/.local/share/$d" ] || ln -s "$HOME/.local/share/$d" "$home/.local/share/$d"
   done
 fi
-[ -L "$home/.local/share/fonts" ] || [ -e "$home/.local/share/fonts/system-i" ] || ln -s "$HOME/.local/share/fonts/i" "$home/.local/share/fonts/system-i"
-[ -e "$home/.local/share/icons" ] || mkdir -p "$home/.local/share/icons"
 size=${NESTED_SIZE:-1366x800}
 mkdir -p "$home/.config/fontconfig"
 # System Settings' font smoothing, which applies to every font
 [ ! -e "$HOME/.config/fontconfig/fonts.conf" ] || cp "$HOME/.config/fontconfig/fonts.conf" "$home/.config/fontconfig/"
-[ -e "$home/.local/share/icons/We10X" ] || ln -s "$HOME/.local/share/icons/We10X" "$home/.local/share/icons/We10X"
 cat > "$work/session.sh" <<S
 #!/bin/bash
 exec > "$work/session.log" 2>&1

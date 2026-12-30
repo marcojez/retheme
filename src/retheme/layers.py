@@ -18,7 +18,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import jsonc, layout, paths, personal, shortcuts
+from retheme import jsonc, layout, paths, personal, shortcuts, source
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
     APPLETS, BAR, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
@@ -105,7 +105,7 @@ class Content:
 class Layer:
     name: str
     parts: dict[str, Content] = field(default_factory=dict)
-    origin: str = "snapshot"  # builtin, snapshot or imported
+    origin: str = source.SNAPSHOT  # or where it was installed from
     title: str = ""
     date: str = ""
     folder: Path | None = None
@@ -148,7 +148,7 @@ class Layer:
         parts = paths.local(d["parts"], version if assets else "")
         return cls(
             d["name"], {p: Content.read(parts[p], ref, folder) for p in PARTS if p in parts},
-            d["origin"], d["title"], d["date"], folder, d.get("family", ""), assets, version,
+            source.modern(d["origin"], d["name"]), d["title"], d["date"], folder, d.get("family", ""), assets, version,
         )  # fmt: skip
 
     @classmethod
@@ -283,7 +283,7 @@ def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
         content.source = stored(folder) if folder else None
     return Layer(
         d["name"], {p: parts[p] for p in PARTS if p in parts},
-        "builtin" if d["kind"] == "theme" else "snapshot", d["title"], "", folder,
+        source.standard(d["name"]) if d["kind"] == "theme" else source.SNAPSHOT, d["title"], "", folder,
     )  # fmt: skip
 
 

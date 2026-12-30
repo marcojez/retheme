@@ -116,8 +116,9 @@ def _applet(name: str) -> Path | None:
 
 
 def kate_colours(name: str) -> Path | None:
-    """A colour theme in the user's folder. Its file may be called anything."""
-    for path in sorted((paths.data() / "org.kde.syntax-highlighting/themes").glob("*.theme")):
+    """A colour theme of the user's. Its file may be called anything."""
+    for path in (p for folder in paths.own_data()
+                 for p in sorted(folder.glob("org.kde.syntax-highlighting/themes/*.theme"))):  # fmt: skip
         try:
             if json.loads(path.read_text(encoding="utf-8"))["metadata"]["name"] == name:
                 return path

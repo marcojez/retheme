@@ -3,7 +3,7 @@ import tomllib
 
 import pytest
 
-from retheme import cli, config, store
+from retheme import cli, config, source, store
 from retheme.parts import PARTS, expand
 
 
@@ -23,13 +23,13 @@ def test_every_example_in_it_works(home):
     """Without their #, the defaults and each example are a valid configuration."""
     text = config.default()
     defaults = [line[1:] for line in text.splitlines() if re.match(r"#\w", line)]
-    assert defaults == ["always = []", "extra = []"]
+    assert defaults == ["always = []", "extra = []", f'repository = "{source.REPOSITORY}"']
     config.parse("\n".join(defaults))
     examples = [line[6:] for line in text.splitlines()
                 if re.match(r"#     (\[\[|\w+ = )", line)]  # fmt: skip
     assert len(examples) > 15
     parsed = config.parse("\n".join(examples))
-    assert len(parsed.load) == 6 and len(parsed.save) == 2 and parsed.always and parsed.extra
+    assert len(parsed.load) == 7 and len(parsed.save) == 2 and parsed.always and parsed.extra
 
 
 def test_rules_apply_from_top_to_bottom():
@@ -68,7 +68,8 @@ def test_what_is_saved():
     ("[load]\nthemes = 'x'", "double brackets"),
     ("[[load]]\nthemes = '['", "number 1: themes = '\\['"),
     ("[[load]]\n[[load]]\nexclude = ['nothing']", "number 2: no part called “nothing”"),
-    ("[[save]]\norigin = 'me'", "origin must be one of"),
+    ("[[save]]\norigin = '('", "number 1: origin = '\\('"),
+    ("repository = 'here'", "repository must be an address"),
     ("[[save]]\npart = []", "no setting called “part”"),
     ("always = [", "config.toml"),
 ])  # fmt: skip

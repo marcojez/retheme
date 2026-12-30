@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Iterator
 
-from retheme import choose, config, paths, state, store
+from retheme import choose, config, paths, source, state, store
 from retheme.layers import Change, Content, Layer, Ref, image_file
 from retheme.parts import APPLETS, PARTS, within
 from retheme.store import Trouble, count
@@ -81,7 +81,7 @@ def troubles(v: Layer, have: dict | None = None) -> list[Trouble]:
     out = []
     broken = store.damage(v)
     if broken:
-        repair = f"retheme install {v.name}" if v.origin == "builtin" else "import or save it again"
+        repair = f"retheme install {v.name}" if source.is_default(v.origin) else "install or save it again"
         out.append(Trouble("error", "", f"{count(len(broken), 'file')} damaged: {broken[0]}"
                            + (", …" if len(broken) > 1 else ""),
                            f"retheme remove {v.ref.short} --force, then {repair}"))  # fmt: skip

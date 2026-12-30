@@ -3,7 +3,32 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-After an update, run `retheme install` to rebuild the themes, then load yours again.
+## 0.3.0
+
+**The themes are no longer part of the program.** They have [a repository of their own](https://github.com/marcojez/retheme-default-themes),
+and `retheme install` downloads them. Those you have stay as they are.
+
+**What works differently**
+
+- `retheme install` downloads instead of drawing. Without names it still gets all default themes.
+- The themes bring the icons, pointers and fonts they need. Nothing has to be looked for by hand any more,
+  except Kvantum.
+- To get newer versions of themes, run `retheme update`. An update of the program no longer changes them.
+- `origin` in the configuration is a regular expression now, for the address or file a theme came from.
+  Rules with `"builtin"`, `"imported"` and `"snapshot"` keep working.
+- Themes from files that others made load only `look`, `panels`, `menubar` and `desktop` by themselves.
+  For the rest: `retheme NAME:all`, or a rule.
+- Installed themes can't be saved over, imported ones included. Use a name of your own.
+
+**New**
+
+- `retheme install ADDRESS` for themes from the web, as `.tar.gz` or `.zip`, with one theme or several.
+  `import` is another name for it.
+- `retheme install NAME@VERSION` gets an older version of a default theme.
+- `retheme export A B --file pack.tar.gz` packs several themes for others to install.
+- Before a pack from elsewhere is installed, retheme lists the programs in it and asks.
+- `repository` in the configuration: another place for `retheme install NAME` to look.
+- Pillow is no longer needed.
 
 ## 0.2.0
 

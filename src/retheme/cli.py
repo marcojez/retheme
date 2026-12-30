@@ -7,13 +7,13 @@ import shutil
 import sys
 from pathlib import Path
 
-from retheme import __version__, choose, config, paths, store
+from retheme import __version__, choose, config, paths, source, store
 from retheme.layers import Layer, Ref, plan, plan_files, plan_menu
 from retheme.live import BusError
-from retheme.parts import phrase
+from retheme.parts import SAVED, expand, phrase
 
 COMMANDS = ("list", "status", "show", "versions", "deps", "diff", "check", "load", "save", "undo",
-            "remove", "clean", "export", "import", "config", "install", "help")  # fmt: skip
+            "remove", "clean", "export", "install", "import", "update", "config", "help")  # fmt: skip
 #: commands of retheme 0.1 -> what to use now
 GONE = {"delete": "remove", "uninstall": "remove"}
 
@@ -44,21 +44,11 @@ def cmd_status(args: argparse.Namespace) -> None:
 
 
 def cmd_show(args: argparse.Namespace) -> None:
-    from retheme.install import manifest
-    from retheme.theme import themes
-
     show = _show()
-    name, _, parts = choose.split(args.name)
-    installed = store.newest(name) is not None
-    left_out: list[str] = []
-    if installed or name not in themes():
-        v = _version(args.name)
-        if parts is None:
-            left_out = choose.choose(args.name, config.read()).left_out
-    else:
-        v = manifest(themes()[name])
-        v = v.only(choose.only(name, parts, v.parts)) if parts is not None else v
-    show.theme(v, left_out=left_out, installed=installed, json_=args.json)
+    v = _version(args.name)
+    whole = choose.split(args.name)[2] is None
+    left_out = choose.choose(args.name, config.read()).left_out if whole else []
+    show.theme(v, left_out=left_out, json_=args.json)
 
 
 def _version(text: str) -> Layer:
@@ -134,6 +124,9 @@ def cmd_load(args: argparse.Namespace) -> None:
     for w in result.warnings:
         print(f"warning: {w}", file=sys.stderr)
     for c in chosen:
+        if c.foreign and c.left_out and not c.rules:
+            print(f"{c.text} is from elsewhere, so this was left out: {phrase(c.left_out)}. With it: "
+                  f"retheme {c.text}:all")  # fmt: skip
         if any(t.kind == "warning" and " is used" in t.text for t in c.trouble):
             print(f"To keep {c.layer.name} with what was used instead: retheme save {c.layer.name}")
     print(f"Loaded {s.title} ({len(result.changes)} settings changed). Back: retheme undo")
@@ -163,8 +156,8 @@ def _dry_run(s: Layer, chosen: list[choose.Chosen]) -> None:
         won = [p for p, content in s.parts.items() if c.layer.parts.get(p) is content]
         print(f"{c.text}: {phrase(won) or 'nothing, others are on top of it'}")
         if c.left_out:
-            print(f"  left out: {phrase(c.left_out)}, by the configuration "
-                  f"({'; '.join(map(str, c.rules))})")  # fmt: skip
+            why = f"by the configuration ({'; '.join(map(str, c.rules))})" if c.rules else "as it is from elsewhere"
+            print(f"  left out: {phrase(c.left_out)}, {why}")
     print(f"{len(changes) + len(files)} settings would change")
 
 
@@ -185,13 +178,12 @@ def cmd_undo(args: argparse.Namespace) -> None:
 
 def _new_name(name: str) -> str:
     """Check the name for a theme of the user's."""
-    from retheme.theme import themes
-
     if not choose.NAME.fullmatch(name) or name in COMMANDS or name in GONE:
         raise SystemExit(f"retheme: {name!r} cannot be a theme's name")
-    if name in themes():
-        raise SystemExit(f"retheme: {name} comes with retheme and cannot be changed; pick another "
-                         "name")  # fmt: skip
+    here = store.newest(name)
+    if (here and here.origin != source.SNAPSHOT) or (not here and name in source.known()):
+        what = f"was installed ({source.words(here.origin)})" if here else "is a default theme"
+        raise SystemExit(f"retheme: {name} {what} and cannot be changed; pick another name")
     return name
 
 
@@ -224,12 +216,12 @@ def cmd_save(args: argparse.Namespace) -> None:
 
 def cmd_remove(args: argparse.Namespace) -> None:
     from retheme import compare
-    from retheme.install import installed
 
-    names = [*args.names, *(installed() if args.builtin else ())]
+    default = [n for n in store.names() if (v := store.newest(n)) and source.is_default(v.origin)]
+    names = [*args.names, *(default if args.builtin else ())]
     if not names:
-        raise SystemExit("retheme: name the themes to remove, or use --builtin for all of "
-                         "retheme's own")  # fmt: skip
+        raise SystemExit("retheme: name the themes to remove, or use --builtin for all "
+                         "default themes")  # fmt: skip
     refs: list[Ref] = []
     for text in names:
         name, version, parts = choose.split(text)
@@ -289,47 +281,127 @@ def _size(folder: Path) -> int:
 def cmd_export(args: argparse.Namespace) -> None:
     from retheme.archive import SUFFIX, ArchiveError, export
 
-    v = _version(args.name)
-    file = Path(args.file or f"{v.name}{SUFFIX}")
+    names, target = list(args.names), args.file
+    if target is None and len(names) > 1 and _is_target(names[-1]):
+        target = names.pop()  # as in "export mine FOLDER"
+    chosen = [_version(n) for n in names]
+    if len(chosen) > 1 and (target is None or Path(target).is_dir()):
+        raise SystemExit("retheme: name the file for these themes: --file PACK.tar.gz")
+    file = Path(target or f"{chosen[0].name}{SUFFIX}")
     if file.is_dir():
-        file /= f"{v.name}{SUFFIX}"
+        file /= f"{chosen[0].name}{SUFFIX}"
     if file.exists() and not args.force:
         raise SystemExit(f"retheme: {file} exists already; replace it with --force")
+    if file.suffix == ".zip":
+        raise SystemExit("retheme: packs are written as .tar.gz, which keeps the links in icon themes")
     try:
-        report = export(v, file)
+        report = export(chosen, file)
     except ArchiveError as error:
         raise SystemExit(f"retheme: {error}") from None
-    _tell(f"Exported {v.ref.short} to {file} ({report.size / 1e6:.1f} MB)", (
-        ("parts", [phrase(v.parts)]), ("with the themes it depends on", report.themes),
+    parts = list(dict.fromkeys(p for v in chosen for p in v.parts))
+    _tell(f"Exported {', '.join(v.ref.short for v in chosen)} to {file} ({report.size / 1e6:.1f} MB)", (
+        ("parts", [phrase(parts)]), ("with the themes it depends on", report.themes),
         ("packed", report.packed),
         ("not packed, from the system", report.elsewhere),
         ("not packed, not installed here either", report.missing),
     ))  # fmt: skip
-    private = [p for p in v.parts if p.startswith(("apps.", "launchers.")) or p in ("extra", "widgets")]
+    private = [p for p in parts if p.startswith(("apps.", "launchers.")) or p in ("extra", "widgets")]
     if private:
         print(f"Before you share it: it has settings of your own ({phrase(private)})")
+    print("To add it on another computer: retheme install FILE, or retheme import FILE")
 
 
-def cmd_import(args: argparse.Namespace) -> None:
-    from retheme.archive import ArchiveError, restore
+def _is_target(text: str) -> bool:
+    return "/" in text or text.endswith((".tar.gz", ".tgz", ".retheme", ".zip")) or Path(text).is_dir()
 
+
+# ------------------------------------------------------------------ getting themes
+
+
+def cmd_install(args: argparse.Namespace) -> None:
+    def work(fetcher) -> None:
+        if args.name is not None and len(args.sources) != 1:
+            raise SystemExit("retheme: --name is for a single theme")
+        name = _free_name(args.name) if args.name is not None else None
+        for wanted in args.sources:
+            fetcher.get(wanted, name)
+        for entry in () if args.sources else list(fetcher.index.values()):
+            fetcher.from_index(entry)
+
+    _fetch(args, work)
+
+
+def cmd_update(args: argparse.Namespace) -> None:
+    def work(fetcher) -> None:
+        names = args.names or [n for n in store.names() if (v := store.newest(n))
+                               and source.is_address(v.origin)]  # fmt: skip
+        if not names:
+            print("None of your themes came from the web. To get some: retheme install")
+        fetcher.update(names)
+
+    _fetch(args, work)
+
+
+def _free_name(name: str) -> str:
+    if not choose.NAME.fullmatch(name) or name in COMMANDS or name in GONE:
+        raise SystemExit(f"retheme: {name!r} cannot be a theme's name")
+    return name
+
+
+def _fetch(args: argparse.Namespace, work) -> None:
+    from retheme import state
+    from retheme.archive import ArchiveError
+    from retheme.fetch import Fetcher
+
+    def ask(called: str, programs: list[str], parts: list[str]) -> bool:
+        print(f"{called} is not from the default repository, and has more than colours and pictures:")
+        for p in programs:
+            print(f"  program: {p}")
+        if parts:
+            print(f"  parts that change more than the look: {phrase(parts)}")
+        if args.yes:
+            return True
+        if not sys.stdin.isatty():
+            print("Nothing of it was installed. If you trust whoever made it, add --yes")
+            return False
+        return input("Install it? Only do so if you trust whoever made it. [y/N] ").strip().lower() in ("y", "yes")
+
+    _ensure_config()
+    settings = config.read()
+    fetcher = Fetcher(settings, ask, lambda text: print(text, flush=True))
+    failed = None
     try:
-        report = restore(Path(args.file), _new_name(args.name) if args.name else None)
-    except (ArchiveError, store.StoreError) as error:
-        raise SystemExit(f"retheme: {error}") from None
-    v = store.get(Ref.parse(report.version))
-    if v is None:
-        raise SystemExit(f"retheme: {args.file} could not be imported")
-    _tell(f"Imported {v.ref.short}. Load it with: retheme {v.name}", (
-        ("parts", [phrase(v.parts)]), ("themes it depends on", report.themes),
-        ("added", report.packed), ("was here already", report.kept), ("note", report.notes),
-        ("still missing", report.missing),
-        ("came from its system's packages", report.elsewhere if report.missing else []),
-    ))  # fmt: skip
-    if store.newest(v.name) != v and (top := store.newest(v.name)) and top.hash != v.hash:
-        print(f"A newer version is here already ({top.ref.short}); for this one: retheme {v.ref.short}")
-    if any(not p.startswith("look.") for p in v.parts) and v.origin != "builtin":
-        print(f"It changes more than the look; only that: retheme {v.name}:look")
+        work(fetcher)
+    except (ArchiveError, source.SourceError, store.StoreError) as error:
+        failed = error
+    result = fetcher.result
+    for report in result.reports:
+        v = store.get(report.main[0])
+        _tell(f"Installed {', '.join(r.short for r in report.main)}", (
+            ("themes it depends on", report.themes), ("added", report.packed),
+            ("was here already", [k for k in report.kept if "@" not in k]), ("note", report.notes),
+            ("still missing", report.missing),
+            ("came from its system's packages", report.elsewhere if report.missing else []),
+        ))  # fmt: skip
+        if v and len(result.reports) == 1:
+            top = store.newest(v.name)
+            print(f"Load it with: retheme {v.name}" if top and top.hash == v.hash else
+                  f"A newer version is here already; for this one: retheme {v.ref.short}")  # fmt: skip
+            more = [] if settings.trusts(v.origin) else [p for p in v.parts if p not in expand(SAVED)]
+            if more:
+                print(f"That leaves out {phrase(more)}; with them: retheme {v.name}:all")
+    if result.current:
+        some = result.current
+        print(f"Up to date: {', '.join(some) if len(some) < 8 else f'{len(some)} themes'}")
+    store.tidy()
+    for ref in {Ref.parse(r) for r in state.loaded().values()}:
+        top = store.newest(ref.name)
+        if top and top.hash != ref.hash and any(r.name == ref.name for x in result.reports for r in x.main):
+            print(f"The desktop still has {ref.short}; for the new version: retheme {ref.name}")
+    if failed:
+        raise SystemExit(f"retheme: {failed}")
+    if result.refused:
+        raise SystemExit(1)
 
 
 def _tell(first: str, lists) -> None:
@@ -339,33 +411,6 @@ def _tell(first: str, lists) -> None:
             print(f"  {title}:")
             for item in items:
                 print(f"    {item}")
-
-
-# ------------------------------------------------------------------ retheme's own themes
-
-
-def cmd_install(args: argparse.Namespace) -> None:
-    from retheme import state
-    from retheme.install import build, install
-    from retheme.theme import themes
-
-    _ensure_config()
-    known = themes()
-    for name in args.names:
-        if name not in known:
-            raise SystemExit(f"retheme: no theme called {name}")
-    names = args.names or list(known)
-    for name, content in build(names):
-        try:
-            v, new = install(known[name], content)
-        except store.StoreError as error:
-            raise SystemExit(f"retheme: {error}") from None
-        print(f"Installed {v.ref.short}" if new else f"{v.ref.short} is up to date")
-    store.tidy()
-    for ref in {Ref.parse(r) for r in state.loaded().values()}:
-        top = store.newest(ref.name)
-        if ref.name in names and top and top.hash != ref.hash:
-            print(f"The desktop still has {ref.short}; for the new version: retheme {ref.name}")
 
 
 # ------------------------------------------------------------------ the command line
@@ -383,11 +428,12 @@ ABOUT = {
     "undo": "go back to before the last load",
     "remove": "remove a theme, or one version of it, unless something needs it",
     "clean": "delete old versions that nothing needs",
-    "export": "write a theme to a file, with the icons and fonts it uses",
-    "import": "add a theme from an exported file (only from people you trust: themes and panel "
-              "widgets can contain programs)",
+    "export": "write themes to a file, with the icons and fonts they use; install reads it",
+    "install": "get themes: by name from the default repository, from an address or from a file; all "
+               "default ones if none is named",
+    "import": "the same as install, to go with export",
+    "update": "get newer versions of the themes you installed",
     "config": "check the configuration, and show what its rules do",
-    "install": "build and install retheme's own themes (all by default)",
     "help": "explain parts, names, the configuration or a command",
 }  # fmt: skip
 
@@ -446,20 +492,25 @@ def parser() -> argparse.ArgumentParser:
     q = add("remove", cmd_remove)
     q.add_argument("names", metavar="NAME[@VERSION]", nargs="*", help=f"{one}; all versions if none "
                    "is named")  # fmt: skip
-    q.add_argument("--builtin", action="store_true", help="all of retheme's own themes")
+    q.add_argument("--builtin", action="store_true", help="all default themes")
     q.add_argument("--force", action="store_true", help="even if something needs them")
     q = add("clean", cmd_clean)
     q.add_argument("-y", "--yes", action="store_true", help="do not ask")
     q = add("export", cmd_export)
-    q.add_argument("name", metavar=some, help=parts)
-    q.add_argument("file", nargs="?", help="NAME.retheme by default")
+    q.add_argument("names", metavar=some, nargs="+", help=parts)
+    q.add_argument("--file", help="the file or folder to write to; NAME.retheme by default")
     q.add_argument("--force", action="store_true", help="replace a file of that name")
-    q = add("import", cmd_import)
-    q.add_argument("file")
-    q.add_argument("--name", help="call it something else")
+    for name in ("install", "import"):
+        q = add(name, cmd_install)
+        q.add_argument("sources", metavar="NAME[@VERSION]|ADDRESS|FILE", nargs="*" if name == "install" else "+",
+                       help="a default theme, or a pack: https://example.org/cool.zip, ./cool.tar.gz")  # fmt: skip
+        q.add_argument("--name", help="call it something else")
+        q.add_argument("-y", "--yes", action="store_true", help="do not ask, even if it has programs")
+    q = add("update", cmd_update)
+    q.add_argument("names", metavar="NAME", nargs="*", help="only these themes")
+    q.add_argument("-y", "--yes", action="store_true", help="do not ask, even if there are programs")
     add("config", cmd_config).add_argument("--default", action="store_true",
                                            help="print the file as it is written at first")  # fmt: skip
-    add("install", cmd_install).add_argument("names", nargs="*")
     add("help", cmd_help).add_argument("topic", nargs="*", help="parts, names, config or a command")
     return p
 

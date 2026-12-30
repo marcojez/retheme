@@ -20,7 +20,6 @@ from retheme.layers import (
 )  # fmt: skip
 from retheme.parts import APPLETS, BAR, LAYOUT, PARTS, within
 from retheme.state import current, loaded, set_loaded, undo_entries, undo_folder
-from retheme.theme import themes
 
 __all__ = ["current", "load", "loaded", "save", "set_loaded", "take", "undo", "undo_entries"]
 
@@ -476,7 +475,7 @@ def _terminals(changes: list[Change], reread: bool = False) -> None:
     file = paths.config() / "konsolerc"
     new = KFile.read(file).get(*PROFILE)
     names = _profile_names(new)
-    ours = {t.name for t in themes().values()}
+    ours = {v.title for v in store.every() if v.assets}
     replaced = set(ours)
     for c in changes:
         if (c.file, c.group, c.key) == ("konsolerc", *PROFILE):

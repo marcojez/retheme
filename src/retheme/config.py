@@ -11,11 +11,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from retheme import paths
+from retheme import paths, source
 from retheme.kconfig import write_atomic
 from retheme.parts import SAVED, UnknownPart, about, expand, resolve, tree
 
-ORIGINS = ("builtin", "snapshot", "imported")
+#: words for origins from before they were addresses
+WORDS = ("builtin", "imported")
 
 
 class ConfigError(ValueError):
@@ -32,7 +33,13 @@ class Choice:
     exclude: tuple[str, ...] = ()
 
     def matches(self, name: str, origin: str) -> bool:
-        return self.origin in (None, origin) and bool(re.fullmatch(self.themes, name))
+        return self._from(origin) and bool(re.fullmatch(self.themes, name))
+
+    def _from(self, origin: str) -> bool:
+        if self.origin in WORDS:
+            default = source.is_default(origin)
+            return default if self.origin == "builtin" else origin != source.SNAPSHOT and not default
+        return self.origin is None or bool(re.fullmatch(self.origin, origin))
 
     def __str__(self) -> str:
         words = [f"themes “{self.themes}”"]
@@ -48,12 +55,19 @@ class Config:
     extra: tuple[str, ...] = ()
     load: tuple[Choice, ...] = ()
     save: tuple[Choice, ...] = ()
+    #: where the packs of plain names are, with a / at the end
+    repository: str = source.REPOSITORY
+
+    def trusts(self, origin: str) -> bool:
+        """Whether a theme is the user's own or from the repository. Those from elsewhere load only
+        the usual parts by themselves."""
+        return origin == source.SNAPSHOT or source.is_default(origin) or origin.startswith(self.repository)
 
     def chosen(self, action: str, name: str, origin: str, parts: Iterable[str]) -> list[str]:
         """The parts to load from a theme that has ``parts``, or to save."""
         parts = list(parts)
         rules = [r for r in getattr(self, action) if r.matches(name, origin)]
-        now = set(expand(SAVED)) if action == "save" else set(parts)
+        now = set(expand(SAVED)) if action == "save" or not self.trusts(origin) else set(parts)
         for rule in rules:
             now = set(expand(rule.include)) if rule.include else now
             now -= set(expand(rule.exclude))
@@ -89,11 +103,19 @@ def parse(text: str) -> Config:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{file()}: {error}") from None
-    _known(data, ("always", "extra", "load", "save"), "")
+    _known(data, ("always", "extra", "repository", "load", "save"), "")
     return Config(
         always=_texts(data, "always", ""), extra=_texts(data, "extra", ""),
         load=_choices(data, "load"), save=_choices(data, "save"),
+        repository=_repository(data),
     )  # fmt: skip
+
+
+def _repository(data: Mapping) -> str:
+    value = data.get("repository", source.REPOSITORY)
+    if not isinstance(value, str) or not source.is_address(value):
+        raise ConfigError(f"{file()}: repository must be an address that starts with https://")
+    return value.removesuffix(source.INDEX).rstrip("/") + "/"
 
 
 def _known(data: Mapping, names: tuple[str, ...], where: str) -> None:
@@ -119,12 +141,11 @@ def _choices(data: Mapping, name: str) -> tuple[Choice, ...]:
         where = f"[[{name}]] number {number}: "
         _known(entry, ("themes", "origin", "include", "exclude"), where)
         pattern, origin = entry.get("themes", ".*"), entry.get("origin")
-        try:
-            re.compile(pattern)
-        except (re.error, TypeError) as error:
-            raise ConfigError(f"{file()}: {where}themes = {pattern!r}: {error}") from None
-        if origin is not None and origin not in ORIGINS:
-            raise ConfigError(f"{file()}: {where}origin must be one of {', '.join(ORIGINS)}")
+        for key, value in (("themes", pattern), ("origin", origin or "")):
+            try:
+                re.compile(value)
+            except (re.error, TypeError) as error:
+                raise ConfigError(f"{file()}: {where}{key} = {value!r}: {error}") from None
         lists = {k: _texts(entry, k, where) for k in ("include", "exclude")}
         for part in (p for names in lists.values() for p in names if p != "all"):
             try:
@@ -171,7 +192,7 @@ def default() -> str:
     for depth, name in tree():
         label = "    " * depth + name.rpartition(".")[2]
         lines.append(f"#   {label:<22} {about(name)}".rstrip())
-    return _TEXT.replace("@PARTS@", "\n".join(lines))
+    return _TEXT.replace("@PARTS@", "\n".join(lines)).replace("@REPOSITORY@", source.REPOSITORY)
 
 
 _TEXT = r'''# retheme's configuration.
@@ -233,6 +254,14 @@ _TEXT = r'''# retheme's configuration.
 #extra = []
 
 
+# ---- repository ------------------------------------------------------------------------------
+#
+# Where "retheme install NAME" gets themes from: an address with an index.json and packs. Like
+# the settings above, it has to stay above the first [[...]].
+
+#repository = "@REPOSITORY@"
+
+
 # ---- [[load]] --------------------------------------------------------------------------------
 #
 # Which parts a plain "retheme NAME" loads. Without a rule: everything the theme has. Parts named
@@ -243,7 +272,14 @@ _TEXT = r'''# retheme's configuration.
 #               "work-.*"       all that start with work-
 #               "win95|win31"   these two
 #               ".*"            all of them (the default)
-#   origin    optional: only themes that are "builtin", "snapshot" (you saved them) or "imported"
+#   origin    optional: only themes from there, as a regular expression, too. It is "snapshot" for
+#             those you saved, else the address or file a theme was installed from ("retheme show
+#             NAME" has it). In single quotes, backslashes need no doubling:
+#               'snapshot'                    what you saved
+#               '.+:.+'                       everything else
+#               'https://example\.org/.*'     from that site
+#               'file:.*'                     from files
+#             "builtin" is short for the default themes, "imported" for those from anywhere else.
 #   include   only these parts
 #   exclude   not these parts
 #
@@ -255,7 +291,7 @@ _TEXT = r'''# retheme's configuration.
 #     [[load]]
 #     exclude = ["look.wallpaper", "look.pointer.size"]
 #
-# Keep your own panels and menus with the themes that come with retheme:
+# Keep your own panels and menus with the default themes:
 #
 #     [[load]]
 #     origin = "builtin"
@@ -265,6 +301,13 @@ _TEXT = r'''# retheme's configuration.
 #
 #     [[load]]
 #     exclude = ["look.apps.kate", "look.apps.vscode"]
+#
+# Themes from elsewhere load only their look, panels, menubar and desktop by themselves, as other
+# parts could change your files or keys. Everything, for those from a site you trust:
+#
+#     [[load]]
+#     origin = 'https://example\.org/.*'
+#     include = ["all"]
 #
 # Take only colours and icons from themes that others made:
 #

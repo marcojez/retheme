@@ -14,9 +14,9 @@ What a theme is, and the rules, are in [layers.md](layers.md). In the code:
 | `layout.py`, `personal.py`, `favourites.py` | inside the panel layout: panels, menus, pinned programs, the menu's favourites |
 | `kconfig.py`, `jsonc.py` | edit KDE's and VS Code's settings files |
 | `assets.py`, `archive.py` | what a theme needs; packing and unpacking it |
+| `source.py`, `fetch.py` | origins, the index of the repository, downloads; `install` and `update` |
 | `compare.py`, `show.py`, `cli.py` | differences, problems, and what is printed |
-| `install.py`, `build/`, `theme.py` | retheme's own themes |
-| `migrate.py` | takes over what 0.1 kept |
+| `migrate.py` | takes over what 0.1 and 0.2 kept |
 
 Settings that `parts.py` does not list are never read, written or removed. The first part whose rule
 matches a key owns it. Files that are not KDE settings (Kate's tools, extra paths) are copied into the
@@ -53,57 +53,32 @@ retheme writes the settings itself, `~/.config/kdedefaults` included, instead of
 `plasma-apply-lookandfeel`: that tool cannot restore an earlier state exactly, and knows
 nothing of fonts, Kvantum or Konsole.
 
-## Archives
+## Packs
 
-`archive.py` writes a gzipped tar: `retheme.json` (what is in it, and which theme it is about), a folder
-for each version with its `theme.json` and files, and `assets/`. `assets.py` lists what a theme needs,
-for the check before loading and for packing.
+`archive.py` writes a gzipped tar: `retheme.json` (what is in it, and which themes it is about), a folder
+for each version with its `theme.json` and files, and `assets/`. It also reads zip files. The format is in
+[packs.md](packs.md). `assets.py` lists what a theme needs, for the check before loading and for packing.
 
 - Links inside icon themes stay links; themes that a packed one links to come along (Papirus-Dark
   is mostly links into Papirus). Other links are replaced by what they point to.
 - The home folder is written as `@HOME@` in settings and put back on arrival. Files of `apps`
   and `extra` are copied unchanged, so paths inside them are not adapted.
-- An archive may only add to the folders in `PLACES`, and everything is unpacked aside and compared
+- A pack may only add to the folders in `PLACES`, and everything is unpacked aside and compared
   with its hashes first, so a damaged one leaves nothing behind.
+- Icons and fonts the system has are not added. `brought.json` lists the ones that were, and for which
+  versions, so that they go with the last of these.
 
-## Themes
-
-`data/themes.json` holds the palettes, and the shades derived from them. A `Recipe` in
-`theme.py` adds what a palette does not say. `build/skins.py` turns both into boxes with
-bevels, and the other modules in `build/` draw those for Kvantum (widgets), Aurorae (title
-bars) and Plasma (panels, popups).
-
-Aurorae has one picture for the whole title bar and writes the title on it, so it cannot stop
-lines at the text. Themes whose title bar has `Lines` (`macintosh`, `amiga`, `atari_st`) therefore
-use a KWin decoration in QML instead (`build/decoration.py`, `data/decoration`), which shows the
-same pictures and adds the lines or dots and a box for the title. Their Aurorae themes are still installed,
-as "(old)": looks saved earlier refer to them.
-
-`build/panels.py` has the panels, `build/start.py` the pictures on start buttons, `build/editors.py` the
-colours for Kate and VS Code, and `build/package.py` every setting, by file and key. All themes set the
-same keys; there is a test for it.
+Downloads (`source.download`) follow redirections, but not from `https` to `http`, and stop at a size limit.
+`index.json` of the repository is kept, so that `list` can show what there is without the network.
 
 ## Seen while testing (Plasma 6.7)
+
+How the default themes are drawn, and what that has to work around, is in
+[their repository](https://github.com/marcojez/retheme-default-themes/blob/main/docs/drawing.md).
 
 - KWin and Plasma see a font only if it was installed before they started. After the first
   `retheme install`, log in again if a title bar or the clock shows the wrong font.
 - plasmashell's own text ignores font changes until restarted, hence the restart.
-- System Settings writes rules for every font into `~/.config/fontconfig/fonts.conf`, which is
-  read after `conf.d`, so a rule there loses. Fontconfig reads a file only once, though: our
-  `99-retheme.conf` includes `fonts.conf` first and so has the last word on our fonts.
-- Pixel fonts are not smoothed at the sizes that fit their grid, and are smoothed in grey at
-  others: programs make headings larger by odd factors, where unsmoothed strokes are uneven.
-- With slight or no hinting Qt starts letters at fractions of a pixel, which smears them, each
-  differently. Medium hinting keeps them on whole pixels. FreeType's automatic hinter makes
-  bold headings crisp, but leaves stray dots in regular ones, so only bold uses it.
-- Qt has FreeType thicken thin strokes, which `build_fonts.py` prevents. Qt 6.11 draws fonts
-  with embedded bitmaps in the wrong size, so there are none.
-- The pixel fonts in `tools/fonts` draw each row of a letter separately. Hinting tore them apart at
-  sizes off the 16-pixel grid and moved the accents even on it; see `tools/build_fonts.py`.
-- Dolphin writes selected names in the usual text colour, never the selected one, so inverse
-  selections hide them. Each theme therefore has a second Kvantum theme, `Retheme-…-dolphin`,
-  with a softer selection (`skins.for_dolphin`); `[Applications]` in `kvantum.kvconfig` gives it
-  to Dolphin alone. Other file lists do use the selected colour.
 - Konsole reads its default profile when it starts. Open tabs, windows (for new tabs) and the
   terminal panels of Dolphin and Kate are told over D-Bus, unless the user chose their profile
   (`switch._terminals`). They only know the profiles that existed when they started.
@@ -113,19 +88,7 @@ same keys; there is a test for it.
 - Plasma reports a wallpaper's colour as a number or text, depending on who set it, and takes
   back neither: colours go through its scripting interface.
 - Plasma drops the `TabBox` entry of `kdedefaults/kwinrc` at login; undo cannot lose it.
-- Dolphin's small status bar leaves room for its text only if splitters are about 1 px wide; Qt
-  gives those a 5 px grab area by itself.
-- Aurorae repeats the middle piece of a title bar: an upright line or a corner that reaches into
-  it shows up every few pixels.
-- In QML decorations, KWin's own `DecorationButton` still acts if the pointer is dragged off it
-  before the mouse button is released, so ours is another. If the screen's scale changes, KSvg
-  pictures of windows that are already open are enlarged, not drawn again: `smooth: false` keeps
-  them sharp.
-- KDE draws the window buttons of GTK programs from the decoration in use. For QML ones, its own
-  Plastik included, the pictures come out empty.
 - Kate writes all its settings again whenever the desktop's colours change, once or twice within a
   second, with the font it had. `switch._kate` waits for that and puts the theme's back.
-- Plasma's menu button only takes a picture that is not square as a plain path, not as `file://`. It
-  keeps 4 px free around it.
 - The menu's favourites are in the activity manager's database and in `kactivitymanagerd-statsrc`, for
   all menus together: a new layout does not lose them.

@@ -16,16 +16,6 @@ def home(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def quick_wallpapers(monkeypatch):
-    """Tiny stand-ins: drawing the real ones takes seconds."""
-    from retheme import install
-    from retheme.build import wallpaper
-
-    monkeypatch.setattr(install, "JOBS", 1)  # other processes would not know of this
-    monkeypatch.setattr(wallpaper, "build", lambda t: {"metadata.json": b"{}\n"})
-
-
-@pytest.fixture
 def complete(monkeypatch):
     """Act as if everything a theme needs was installed."""
     from retheme import store
