@@ -21,7 +21,7 @@ from typing import NamedTuple
 from retheme import jsonc, layout, paths, personal, shortcuts, source
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
-    APPLETS, BAR, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
+    APPLETS, BAR, DEFAULTS, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
 )  # fmt: skip
 
 FORMAT = 2
@@ -172,8 +172,14 @@ class Layer:
     def write(self, fresh: Path) -> None:
         shutil.rmtree(fresh, ignore_errors=True)
         fresh.mkdir(parents=True)
-        for content in (c for c in self.parts.values() if not c.pointer):
-            content.pictures = {}
+        for part, content in self.parts.items():
+            if content.pointer:
+                continue
+            before, content.pictures = content.pictures, {}
+            if part == LOCK and (picture := lock_picture(content, before)):
+                name = f"lockscreen{picture.suffix}"
+                shutil.copyfile(picture, fresh / name)
+                content.pictures[name] = digest(fresh / name) or ""
             for w in content.wallpapers:
                 picture = image_file(w)
                 kept = content.folder / w.copy if content.folder and w.copy else None
@@ -347,6 +353,54 @@ def image_file(w: Wallpaper) -> Path | None:
     if not isinstance(image, str) or not image:
         return None
     return Path(image.removeprefix("file://"))
+
+
+LOCK = "look.lockscreen"
+_LOCKER = "kscreenlockerrc"
+
+
+def lock_address(content: Content) -> str:
+    """The picture that the locked screen's settings name, if they name one."""
+    files = [content.settings.get(f, {}) for f in (_LOCKER, f"{DEFAULTS}{_LOCKER}")]
+    plugin = next(filter(None, (f.get("Greeter", {}).get("WallpaperPlugin") for f in files)), "org.kde.image")
+    group = f"Greeter][Wallpaper][{plugin}][General"
+    return next(filter(None, (f.get(group, {}).get("Image") for f in files)), "")
+
+
+def lock_picture(content: Content, kept: Mapping[str, str]) -> Path | None:
+    """The user's own picture on the locked screen, or the copy that this version has."""
+    path = Path(lock_address(content).removeprefix("file://"))
+    if path.is_file() and path.is_relative_to(Path.home()):
+        return path
+    name = f"lockscreen{path.suffix}"
+    copy = content.folder / name if content.folder and name in kept else None
+    return copy if copy and copy.is_file() and not path.is_file() else None
+
+
+def with_pictures(part: str, content: Content) -> Content:
+    """With the addresses of pictures as they are here: a pack or the theme itself may have them."""
+    if part == "look.wallpaper":
+        return replace(content, wallpapers=[replace(w, config={
+            k: paths.here(v) if k in _PICTURES and isinstance(v, str) else v for k, v in w.config.items()
+        }) for w in content.wallpapers])  # fmt: skip
+    if part != LOCK:
+        return content
+    own = lock_address(content)
+    copy = f"lockscreen{Path(own).suffix}"
+
+    def address(text: str | None) -> str | None:
+        new = paths.here(text or "")
+        if text == own and not Path(new.removeprefix("file://")).exists() and copy in content.pictures:
+            return f"file://{content.folder}/{copy}"
+        return new if text else text
+
+    return replace(content, settings={
+        file: {group: {k: address(v) if k in _PICTURES else v for k, v in keys.items()}
+               for group, keys in groups.items()} for file, groups in content.settings.items()
+    })  # fmt: skip
+
+
+_PICTURES = ("Image", "PreviewImage")
 
 
 def digest(path: Path) -> str | None:

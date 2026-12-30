@@ -23,6 +23,15 @@ def newest(monkeypatch):
     monkeypatch.setattr(program, "newest", lambda: __version__)
 
 
+@pytest.fixture(autouse=True)
+def bare_system(monkeypatch):
+    """What this computer has of Qt's plugins and packages does not matter."""
+    from retheme import assets
+
+    monkeypatch.setattr(assets, "plugins", list)
+    monkeypatch.setattr(assets, "_OWNERS", ())
+
+
 @pytest.fixture
 def complete(monkeypatch):
     """Act as if everything a theme needs was installed."""

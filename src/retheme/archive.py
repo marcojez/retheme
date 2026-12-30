@@ -2,7 +2,7 @@
 
 A gzipped tar, or a zip: ``retheme.json`` (what is in it), ``themes/NAME/HASH/`` (the themes, and
 the versions of others they depend on) and ``assets/`` (the icons, fonts and so on that they
-use, as far as they are in the user's home). ``docs/packs.md`` has the rules.
+use, from the user's home and from the system). ``docs/packs.md`` has the rules.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from types import MappingProxyType
 
 from retheme import assets, bake, paths, source, store
 from retheme.choose import NAME
@@ -31,6 +32,8 @@ from retheme.layers import OLD_FILE, Content, Layer, Ref, stored
 from retheme.parts import SAVED, expand
 
 FORMAT = 3
+#: for packs with something in a place that retheme 0.4 does not know
+NEWER = 4
 #: for a single theme, as retheme 0.2 can read that
 SINGLE = 2
 SUFFIX = ".retheme"
@@ -39,10 +42,11 @@ LARGEST = 4 << 30  # bytes, unpacked
 #: the only places an archive may add themes, icons and fonts to
 PLACES = re.compile(
     r"data/(icons|color-schemes|konsole|wallpapers|aurorae/themes|kwin/decorations|themes"
-    r"|plasma/(look-and-feel|desktoptheme|plasmoids))/[^/]+"
+    r"|plasma/(look-and-feel|desktoptheme|plasmoids|wallpapers)|kwin(-wayland|-x11)?/(effects|scripts|tabbox))/[^/]+"
     r"|data/org\.kde\.syntax-highlighting/themes/[^/]+\.theme"
     r"|data/fonts/.+|config/Kvantum/[^/]+|home/\.(icons|themes)/[^/]+|home/\.fonts/.+"
 )
+_NEW_PLACES = re.compile(r"data/(plasma/wallpapers|kwin[^/]*/(effects|scripts|tabbox))/")
 #: and the only files a version of a retheme theme may bring for KDE's folders
 OWN = re.compile(
     r"data/(color-schemes|konsole)/Retheme[^/]+|data/fonts/retheme/[^/]+"
@@ -66,6 +70,8 @@ class Report:
     themes: list[str] = field(default_factory=list)  # the versions it depends on
     notes: list[str] = field(default_factory=list)
     elsewhere: list[str] = field(default_factory=list)  # needed, from the system's packages
+    left: list[str] = field(default_factory=list)  # other things that were not packed, and why
+    unlicensed: list[str] = field(default_factory=list)  # packed, but nothing says what is allowed
     kept: list[str] = field(default_factory=list)  # already there when importing
     missing: list[str] = field(default_factory=list)
 
@@ -73,16 +79,17 @@ class Report:
 # ------------------------------------------------------------------ packing
 
 
-def export(chosen: Layer | Sequence[Layer], file: Path) -> Report:
+def export(chosen: Layer | Sequence[Layer], file: Path, slim: bool = False) -> Report:
     """Write these versions and all they depend on to ``file``. If one is only some parts of a
-    stored one, that makes a theme of its own."""
+    stored one, that makes a theme of its own. ``slim``: without what the system's packages have."""
     report = Report()
     work = Path(tempfile.mkdtemp(prefix=".export-", dir=paths.themes()))
     try:
-        contents: dict[str, Path] = {}
-        main = [_ready(v, work, contents, report)
+        gather = _Gatherer(report, work / "fonts", slim)
+        main = [_ready(v, work, gather)
                 for v in ([chosen] if isinstance(chosen, Layer) else chosen)]  # fmt: skip
-        report.size = write(file, main, contents, report.elsewhere)
+        gather.finish()
+        report.size = write(file, main, gather.contents, report.elsewhere, licences=gather.licences)
         report.main = [v.ref for v in main]
         report.themes = sorted(r.short for r in _along(main))
     finally:
@@ -90,8 +97,8 @@ def export(chosen: Layer | Sequence[Layer], file: Path) -> Report:
     return report
 
 
-def _ready(v: Layer, work: Path, contents: dict[str, Path], report: Report) -> Layer:
-    """The version as it goes into a pack. Adds what it needs to ``contents``."""
+def _ready(v: Layer, work: Path, gather: _Gatherer) -> Layer:
+    """The version as it goes into a pack. Has ``gather`` find what it needs."""
     if not v.folder:
         raise ArchiveError(f"{v.name} is not stored")
     whole, trouble = store.follow(v)
@@ -102,7 +109,7 @@ def _ready(v: Layer, work: Path, contents: dict[str, Path], report: Report) -> L
     partial = kept is None or list(kept.parts) != list(v.parts)
     if partial or any(t.kind == "warning" for t in trouble):
         v = _anew(v, whole, work / v.name, partial)
-    contents |= _gather(whole, report)
+    gather.add(whole)
     return v
 
 
@@ -113,12 +120,15 @@ def _along(main: Iterable[Layer]) -> set[Ref]:
 
 
 def write(file: Path, main: Sequence[Layer], contents: Mapping[str, Path], elsewhere: Iterable[str] = (),
-          *, dated: bool = True) -> int:  # fmt: skip
+          *, dated: bool = True, licences: Mapping[str, Path] = MappingProxyType({})) -> int:  # fmt: skip
     """Write a pack with these stored themes and ``contents``, files and folders by portable name.
-    Returns its size. Without ``dated``, the same content always makes the same file."""
+    Returns its size. Without ``dated``, the same content always makes the same file. ``licences``:
+    files to put into or next to these."""
     needed = _along(main)
     about: dict[str, object] = {"format": FORMAT, "main": [str(v.ref) for v in main]}
-    if len(main) == 1:
+    if any(map(_NEW_PLACES.match, contents)):
+        about["format"] = NEWER
+    elif len(main) == 1:
         about = {"format": SINGLE, "name": main[0].name, "version": main[0].hash}
     about |= {"themes": sorted(map(str, needed)), "assets": sorted(contents), "elsewhere": [*elsewhere]}
     part = file.with_name(f".{file.name}.part")
@@ -134,6 +144,8 @@ def write(file: Path, main: Sequence[Layer], contents: Mapping[str, Path], elsew
             tops = tuple(f"{p.resolve()}/" for p in contents.values())
             for name, path in sorted(contents.items()):
                 pack.add(f"assets/{name}", path, tops)
+            for name, path in sorted(licences.items()):
+                pack.add(f"assets/{name}", path, ())
         size = part.stat().st_size
         part.replace(file)
     finally:
@@ -161,48 +173,128 @@ def _anew(v: Layer, whole: Layer, work: Path, partial: bool) -> Layer:
     return new
 
 
-def _gather(s: Layer, report: Report) -> dict[str, Path]:
-    """The files and folders to pack besides retheme's own, by portable name."""
-    ours = store.register()
-    contents: dict[str, Path] = {}
-    system: dict[str, Path] = {}
-    with store.visible(s):
-        needs = [*assets.needs(s), *assets.extras(s)]
-    for need in needs:
-        for path in need.found:
-            if path.is_relative_to(paths.themes()):
-                continue
-            try:
-                name = paths.name(path)
-            except ValueError:  # not in the home folder
-                if not assets.USUAL.match(need.name):
-                    system.setdefault(str(need), path)
-                continue
-            if name in ours or any(n.startswith(f"{name}/") for n in ours):
-                continue  # in the folder of its theme
-            if not PLACES.fullmatch(name):
+class _Gatherer:
+    """Finds the files and folders to pack besides retheme's own."""
+
+    def __init__(self, report: Report, fonts: Path, slim: bool) -> None:
+        self.report, self.fonts, self.slim = report, fonts, slim
+        self.ours = store.register()
+        self.contents: dict[str, Path] = {}  # by portable name
+        self.licences: dict[str, Path] = {}
+        self._words: dict[str, str] = {}  # the same, for the report
+        self._packages: dict[str, str] = {}  # of those from the system
+        self._elsewhere: dict[str, Path] = {}
+
+    def add(self, s: Layer) -> None:
+        """What a theme (followed) needs."""
+        with store.visible(s):
+            needs = [*assets.needs(s), *assets.extras(s), *assets.compiled(s)]
+        for need in needs:
+            for path in need.found:
+                if path.is_relative_to(paths.themes()):
+                    continue  # a picture that is in the theme
+                try:
+                    name = paths.name(path)
+                except ValueError:
+                    self._from_system(need, path)
+                else:
+                    self._from_home(need, path, name)
+            if not need.found and str(need) not in self.report.missing:
+                self.report.missing.append(str(need))
+        for w in s.wallpapers:
+            if w.plugin == "org.kde.slideshow":
+                self._leave("the pictures of the slide show: only the names of their folders are in it")
+
+    def _leave(self, why: str) -> None:
+        if why not in self.report.left:
+            self.report.left.append(why)
+
+    def _from_home(self, need: assets.Need, path: Path, name: str) -> None:
+        if name in self.ours or any(n.startswith(f"{name}/") for n in self.ours):
+            return  # in the folder of its theme
+        place = PLACES.match(name)
+        if not place or (rest := name[place.end() :]) and not rest.startswith("/"):
+            if need.what != "lock screen picture":
                 raise ArchiveError(f"cannot pack {path}: not a place for themes")
-            if name not in contents and str(need) not in report.packed:
-                report.packed.append(str(need))
-            contents[name] = path
-        if not need.found:
-            report.missing.append(str(need))
-    _add_linked(contents, report)
-    report.elsewhere = [_with_package(line, path) for line, path in system.items()]
-    return contents
+            self._leave(f"{need}: save the theme again, and its picture is kept in it")
+            return
+        for _ in range(rest.count("/")):  # all of the folder it is in
+            path = path.parent
+        self._take(place[0], path, str(need))
+        if need.what == "font":
+            self._note_licences(f"{Path(place[0]).parent}", [
+                p for p in path.parent.iterdir() if p.is_file() and assets.LICENCE.fullmatch(p.name)])  # fmt: skip
+
+    def _from_system(self, need: assets.Need, path: Path) -> None:
+        if assets.usual(need, path):
+            return
+        name, top = (None if self.slim else assets.moved(need, path)) or ("", path)
+        if not PLACES.fullmatch(name):
+            self._elsewhere.setdefault(str(need), path)
+        elif need.what == "font":
+            folder = self.fonts / Path(name).name  # one for all of the family's files
+            folder.mkdir(parents=True, exist_ok=True)
+            if not (folder / path.name).is_symlink():
+                (folder / path.name).symlink_to(path)
+            self._take(name, folder, str(need), path)
+        else:
+            self._take(name, top, str(need), top)
+
+    def _take(self, name: str, path: Path, words: str, system: Path | None = None) -> None:
+        if name in self.contents:
+            return
+        self.contents[name], self._words[name] = path, words
+        if system:
+            self._packages[name] = package = assets.package(system)
+            self._note_licences(name if path.is_dir() else f"{Path(name).parent}", assets.licences(package), package)
+
+    def _note_licences(self, folder: str, files: list[Path], package: str = "") -> None:
+        for file in files:
+            name = file.name
+            if package:
+                name = f"LICENSE-{package}" + (f"-{name}" if len(files) > 1 else "")
+            self.licences.setdefault(f"{folder}/{name}", file)
+
+    def finish(self) -> None:
+        """Icon themes also link to others that they do not name as their parents: pack those
+        too, once, instead of a copy for each of thousands of links. Then fill in the report."""
+        queue = [n for n in self.contents if "icons/" in n]
+        while queue:
+            top = queue.pop()
+            have = {p.resolve() for p in self.contents.values()}
+            for other in sorted(p for p in assets.linked(self.contents[top]) if p.resolve() not in have):
+                name = f"{top.rpartition('/')[0]}/{other.name}"
+                own = other.is_relative_to(Path.home())
+                if own or not (assets.USUAL.match(other.name) or name in self.contents):
+                    self._take(name, other, f"icon theme “{other.name}” (linked by {Path(top).name})",
+                               None if own else other)  # fmt: skip
+                    queue.append(name)
+        for words in dict.fromkeys(self._words.values()):
+            names = [n for n, w in self._words.items() if w == words]  # several files of a font
+            size = sum(self._weight(self.contents[n]) for n in names) / 1e6
+            package = self._packages.get(names[0])
+            about = [f"{size:.0f} MB"] if size >= 1 else []
+            about += [f"from the package {package}"] if package else []
+            self.report.packed.append(f"{words} ({', '.join(about)})" if about else words)
+            if WORKS.match(words) and not all(self._licensed(n, self.contents[n]) for n in names):
+                self.report.unlicensed.append(words)
+        self.report.elsewhere = [_with_package(line, path) for line, path in self._elsewhere.items()]
+
+    def _licensed(self, name: str, path: Path) -> bool:
+        folder = name if path.is_dir() else f"{Path(name).parent}"
+        return any(n.rpartition("/")[0] == folder for n in self.licences) or path.is_dir() and any(
+            assets.LICENCE.fullmatch(p.name) or p.name == "metadata.json" and '"License"' in p.read_text("utf-8", "replace")
+            for p in path.iterdir())  # fmt: skip
+
+    def _weight(self, path: Path) -> int:
+        """Without links, which stay links; but the folders for fonts have nothing else."""
+        files = [Path(folder, f) for folder, _, files in os.walk(path) for f in files] if path.is_dir() else [path]
+        return sum(f.stat().st_size for f in files
+                   if f.is_file() and (path.parent == self.fonts or not f.is_symlink()))  # fmt: skip
 
 
-def _add_linked(contents: dict[str, Path], report: Report) -> None:
-    """Icon themes also link to others that they do not name as their parents: pack those
-    too, once, instead of a copy for each of thousands of links."""
-    queue = [p for name, p in contents.items() if "icons/" in name]
-    while queue:
-        top = queue.pop()
-        have = {p.resolve() for p in contents.values()}
-        for other in sorted(p for p in assets.linked(top) if p.resolve() not in have):
-            contents[paths.name(other)] = other
-            report.packed.append(f"icon theme “{other.name}” (linked by {top.name})")
-            queue.append(other)
+#: what somebody made that is not only a list of colours or the like
+WORKS = re.compile("(icon|pointer|title bar) theme |font |wallpaper |lock screen picture ")
 
 
 def _with_package(line: str, path: Path) -> str:
@@ -295,7 +387,7 @@ class Pack:
                     found[f"{v.name}: {where}"] = found.get(f"{v.name}: {where}", 0) + 1
         for name in self.about["assets"]:
             top = self.folder / "assets" / name
-            count = 0 if paths.place(name).exists() else sum(map(_runs, _files(top)))
+            count = 0 if _present(name) else sum(map(_runs, _files(top)))
             if count:
                 found[name] = count
         return [f"{_plain(where)} ({store.count(n, 'file')})" for where, n in found.items()]
@@ -460,7 +552,7 @@ def _about(file: Path, called: str) -> dict:
     try:
         about = json.loads(file.read_text(encoding="utf-8"))
         number = about["format"]
-        if number not in (1, SINGLE, FORMAT):
+        if number not in (1, SINGLE, FORMAT, NEWER):
             raise ArchiveError(f"{called} needs a newer retheme")
         if number == SINGLE:
             about["main"] = [f"{about['name']}@{about['version']}"]
@@ -590,6 +682,16 @@ def _install_old(names: list[str], v: Layer, report: Report) -> None:
     store.note_uses(v)
 
 
+def _present(name: str) -> bool:
+    """Whether this computer has something with this portable name, or its system."""
+    target, (root, _, rest) = paths.place(name), name.partition("/")
+    return target.exists() or target.is_symlink() or (
+        root == "data" and paths.find_data(rest) is not None
+        or name.startswith("data/icons/") and assets.icon_theme(target.name)
+        or name.startswith("config/Kvantum/") and paths.find_data(rest) is not None
+    )  # fmt: skip
+
+
 def _fonts_in(path: Path) -> set[str]:
     files = path.rglob("*") if path.is_dir() and "/fonts/" in str(path) else [path]
     return {f.name for f in files if f.suffix.lower() in (".ttf", ".otf", ".ttc", ".pfb", ".pcf")}
@@ -604,9 +706,7 @@ def _unpack_assets(work: Path, names: list[str], report: Report) -> list[str]:
     for wanted in names:
         packed, target = work / "assets" / wanted, paths.place(wanted)
         files = _fonts_in(packed)
-        if target.exists() or target.is_symlink() or (
-            files <= have if files else wanted.startswith("data/icons/") and assets.icon_theme(target.name)
-        ):  # here, or in the system's folders
+        if _present(wanted) or (files and files <= have):
             report.kept.append(wanted)
             brought += [wanted] if wanted in before else []
         elif packed.exists():

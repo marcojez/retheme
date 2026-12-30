@@ -3,6 +3,31 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.5.0
+
+**Exports are complete.** A file made with `retheme export` now has everything the theme uses, so it works on another
+distribution, too.
+
+**What works differently**
+
+- Icons, fonts, wallpapers and so on from your system's packages are packed as well, with their licences. For a smaller
+  file without them: `retheme export NAME --slim`.
+- Files with Alt+Tab styles, KWin effects, KWin scripts or wallpaper plugins need retheme 0.5 to install them. All
+  others can still be read by older versions.
+- retheme warns if the Kvantum style or a title bar plugin that a theme needs is not installed. Loading goes on.
+
+**New**
+
+- `export` shows how large the big things are, names what has to be installed on the other computer, and which icons,
+  fonts and pictures have no licence with them.
+
+**Fixed**
+
+- Splash screens, Alt+Tab styles, GTK themes, KWin effects and scripts, wallpaper plugins and the locked screen's picture
+  were missing from exports without a word. For the picture, save your theme once more.
+- The fonts of clocks, Kate and VS Code are packed, too.
+- A theme with a Kvantum theme from `~/.themes` could not be exported.
+
 ## 0.4.0
 
 **What works differently**

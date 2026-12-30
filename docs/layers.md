@@ -295,8 +295,8 @@ would stop following a theme after each update. Tested with Konsole 26.08:
 
 ## Exporting and importing
 
-An export has the theme, the versions it depends on, and the icons and fonts from elsewhere, as now.
-Fonts bring their licences.
+An export has the theme, the versions it depends on, and all that these use from elsewhere, so that it works on
+another distribution, too. What is packed, and what cannot be, is in [packs.md](packs.md#what-export-packs).
 
 On import, every hash is checked against the content. Then, for each theme in the file:
 

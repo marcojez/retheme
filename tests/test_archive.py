@@ -3,13 +3,18 @@
 import hashlib
 import io
 import json
+import re
+import shutil
+import subprocess
 import tarfile
+from pathlib import Path
 
 import pytest
 
 import packs
-from retheme import archive, assets, cli, paths, store, switch
-from retheme.layers import Content, Wallpaper, capture
+from retheme import archive, assets, cli, live, paths, state, store, switch
+from retheme.kconfig import KFile
+from retheme.layers import Content, Layer, Wallpaper, capture
 from retheme.parts import PARTS, within
 
 
@@ -31,7 +36,7 @@ def move(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def look(tmp_path, monkeypatch, move):
+def look(tmp_path, monkeypatch, move, system):
     """A saved look whose themes, icons, font and picture are in the first home."""
     move("first")
     home = tmp_path / "first"
@@ -67,6 +72,18 @@ def look(tmp_path, monkeypatch, move):
     return s
 
 
+@pytest.fixture
+def system(tmp_path, monkeypatch):
+    """Something like /usr/share, which can go: another distribution."""
+    share = tmp_path / "usr/share"
+    share.mkdir(parents=True)
+    write(tmp_path / "usr/Hack.ttf", "hack")
+    monkeypatch.setenv("XDG_DATA_DIRS", str(share))
+    monkeypatch.setattr(assets, "package", lambda path: "pack" if path.is_relative_to(share) else "")
+    monkeypatch.setattr(assets, "licences", lambda name: [write(tmp_path / "doc/copyright", "GPL")] if name else [])
+    return share
+
+
 def members(file):
     with tarfile.open(file) as tar:
         return {m.name: m for m in tar.getmembers()}
@@ -83,7 +100,7 @@ def test_only_what_the_look_uses_is_packed(look, tmp_path):
     assert f"themes/mine/{look.hash}/wallpaper-0.jpg" in inside
     assert not any("Unused" in name or "gone" in name for name in inside)
     assert all(not m.uname and not m.uid for m in inside.values())
-    assert report.elsewhere == [], "Hack comes with every Plasma"
+    assert "assets/data/fonts/Hack/Hack.ttf" in inside and report.elsewhere == [], "the system's fonts, too"
     assert not list(tmp_path.glob(".*.part"))
 
 
@@ -139,7 +156,7 @@ def test_what_is_there_already_is_kept(look, tmp_path, move):
     own = write(paths.data() / "icons/Mine/index.theme", "their own")
     report = archive.restore(tmp_path / "x.retheme")
     assert own.read_text() == "their own" and not (own.parent / "16").exists()
-    assert report.kept == ["data/icons/Mine"]
+    assert report.kept == ["data/fonts/Hack", "data/icons/Mine"]
     again = archive.restore(tmp_path / "x.retheme")
     assert any("mine@" in x for x in again.kept) and len(store.versions("mine")) == 1
 
@@ -364,3 +381,217 @@ def test_title_bars_in_qml_come_along(look, tmp_path, move):
     move()
     archive.restore(tmp_path / "x.retheme")
     assert (paths.data() / "kwin/decorations/Boxed/contents/ui/main.qml").read_text() == "Item {}"
+
+
+# ------------------------------------------------------------------ everything a theme uses
+
+
+@pytest.fixture
+def full(tmp_path, move, system, monkeypatch):
+    """A saved desktop with every kind of thing from the system and from KDE's store."""
+    move("first")
+    home, data, config = tmp_path / "first", paths.data(), paths.config()
+    write(system / "icons/Paper/index.theme", "[Icon Theme]\nInherits=breeze\n")
+    write(system / "icons/Paper/16/a.svg", "a")
+    (system / "icons/Paper/16/b.svg").symlink_to("../../Linked/b.svg")
+    write(system / "icons/Linked/b.svg", "b")
+    write(system / "icons/breeze/index.theme", "[Icon Theme]\n")
+    write(system / "color-schemes/Paper.colors", "[General]\n")
+    write(system / "Kvantum/Paper/Paper.svg", "<svg/>")
+    write(system / "wallpapers/Hill/contents/images/9x9.png", "hill")
+    write(system / "backgrounds/two.png", "two")
+    write(tmp_path / "usr/lib/styles/libkvantum.so")
+    for name in ("plasma/look-and-feel/Hello", "kwin/tabbox/Row", "kwin/effects/Wobble", "kwin/scripts/Tile",
+                 "plasma/wallpapers/com.example.shader"):  # fmt: skip
+        write(data / name / "metadata.json", "{}")
+        write(data / name / "contents/ui/main.qml", "Item {}")
+    write(system / "kwin/effects/cube/metadata.json", "{}")
+    write(home / ".themes/Mint/gtk-3.0/gtk.css")
+    write(home / "Pictures/lock.png", "lock")
+    write(system / "fonts/One-Regular.ttf", "one"), write(system / "fonts/One-Bold.ttf", "bold")
+    write(config / "kdeglobals", "[General]\nColorScheme=Paper\nfont=One,10\n[Icons]\nTheme=Paper\n"
+          "[KDE]\nwidgetStyle=kvantum\n")  # fmt: skip
+    write(config / "Kvantum/kvantum.kvconfig", "[General]\ntheme=Paper\n")
+    write(config / "ksplashrc", "[KSplash]\nTheme=Hello\n")
+    write(config / "kwinrc", "[TabBox]\nLayoutName=Row\n[Plugins]\nWobbleEnabled=true\nTileEnabled=true\n"
+          "cubeEnabled=true\nblurEnabled=true\nGoneEnabled=false\n")  # fmt: skip
+    write(config / "gtk-3.0/settings.ini", "[Settings]\ngtk-theme-name=Mint\n")
+    write(config / "kscreenlockerrc", "[Greeter][Wallpaper][org.kde.image][General]\n"
+          f"Image=file://{home}/Pictures/lock.png\nPreviewImage=file://{home}/Pictures/lock.png\n")  # fmt: skip
+    monkeypatch.setattr(assets, "plugins", lambda: [tmp_path / "usr/lib"])
+    monkeypatch.setattr(assets, "font_files", lambda: {
+        "One": [assets.Face(f) for top in (system, paths.data()) for f in sorted(top.glob("fonts/**/One-*.ttf"))]})
+    v = capture("mine", [p for p in PARTS if within(p, "look") or within(p, "windows")])
+    v.parts["look.wallpaper"] = Content(wallpapers=[
+        Wallpaper(0, "org.kde.image", {"Image": f"file://{system}/wallpapers/Hill/"}),
+        Wallpaper(1, "org.kde.image", {"Image": f"file://{system}/backgrounds/two.png"}),
+        Wallpaper(2, "com.example.shader", {}), Wallpaper(3, "org.kde.slideshow", {"SlidePaths": "/x"})])  # fmt: skip
+    v.date = ""
+    store.add(v)
+    return v
+
+
+def test_everything_it_uses_is_packed(full, tmp_path, monkeypatch):
+    monkeypatch.setattr(assets, "package", lambda p: "kwin-addons" if "cube" in str(p) else "pack")
+    report = archive.export(full, tmp_path / "x.retheme")
+    inside = members(tmp_path / "x.retheme")
+    for name in ("icons/Paper/16/a.svg", "icons/Linked/b.svg", "color-schemes/Paper.colors",
+                 "wallpapers/Hill/contents/images/9x9.png", "fonts/One/One-Regular.ttf", "fonts/One/One-Bold.ttf",
+                 "plasma/look-and-feel/Hello/metadata.json", "kwin/tabbox/Row/contents/ui/main.qml",
+                 "kwin/effects/Wobble/metadata.json", "kwin/scripts/Tile/metadata.json",
+                 "plasma/wallpapers/com.example.shader/metadata.json",
+                 "icons/Paper/LICENSE-pack", "fonts/One/LICENSE-pack", "wallpapers/Hill/LICENSE-pack"):  # fmt: skip
+        assert f"assets/data/{name}" in inside, name
+    assert "assets/config/Kvantum/Paper/Paper.svg" in inside and "assets/home/.themes/Mint/gtk-3.0/gtk.css" in inside
+    assert any(re.fullmatch(r"assets/data/wallpapers/two-[0-9a-f]{8}\.png", n) for n in inside)
+    assert f"themes/mine/{full.hash}/lockscreen.png" in inside
+    assert inside["assets/data/icons/Paper/16/b.svg"].linkname == "../../Linked/b.svg"
+    assert not any("breeze" in n or "cube" in n for n in inside), "every Plasma has these"
+    assert all(m.isreg() for n, m in inside.items() if "/fonts/" in n)
+    assert report.elsewhere == ["widget style “Kvantum” (package pack)"]
+    assert len(report.left) == 1 and "slide show" in report.left[0] and report.missing == []
+    assert "icon theme “Paper” (from the package pack)" in report.packed
+
+
+def test_a_slim_export_leaves_out_what_the_system_has(full, tmp_path, capsys):
+    cli.main(["export", "mine", str(tmp_path), "--slim"])
+    inside = members(tmp_path / "mine.retheme")
+    assert not any(x in n for n in inside for x in ("Paper", "Linked", "Hill", "two-", "fonts", "LICENSE"))
+    assert "assets/data/kwin/tabbox/Row/metadata.json" in inside, "from the home folder"
+    said = capsys.readouterr().out
+    assert "not packed, from the system's packages:" in said and "wallpaper" in said and "font “One”" in said
+
+
+def test_a_theme_works_on_another_distribution(full, tmp_path, move, system, capsys, monkeypatch):
+    archive.export(full, tmp_path / "x.retheme")
+    for folder in (*system.iterdir(), tmp_path / "usr/lib/styles", tmp_path / "first/Pictures"):
+        shutil.rmtree(folder)
+    write(system / "color-schemes/Paper.colors", "theirs")
+    move()
+    monkeypatch.setattr(live, "running", lambda name: False)
+    cli.main(["import", str(tmp_path / "x.retheme"), "--yes"])
+    said = capsys.readouterr().out
+    assert "still missing:\n    widget style “Kvantum” is not installed\n" in said and "from its system's packages" in said
+    v = store.newest("mine")
+    assert v.hash == full.hash and store.damage(v) == []
+    data = paths.data()
+    assert not (data / "color-schemes").exists(), "the system has it"
+    assert "color-schemes" not in str(store.brought()) and "data/kwin/effects/Wobble" in store.brought()
+    whole, _ = store.follow(v)
+    assert [t.kind for t in store.missing(whole)] == ["warning"]
+    hill, two = (Path(w.config["Image"].removeprefix("file://")) for w in whole.wallpapers[:2])
+    assert hill == data / "wallpapers/Hill" and two.read_text() == "two" and two.parent == data / "wallpapers"
+    cli.main(["mine:all"])
+    said = capsys.readouterr()
+    assert "Kvantum” is not installed" in said.err and "Loaded" in said.out
+    lock = KFile.read(paths.config() / "kscreenlockerrc")
+    for key in ("Image", "PreviewImage"):
+        picture = Path(lock.get("Greeter][Wallpaper][org.kde.image][General", key).removeprefix("file://"))
+        assert picture == v.folder / "lockscreen.png" and picture.read_text() == "lock"
+    assert "look.lockscreen" not in switch.changed(whole), "it is as the theme wants it"
+    # and on from there
+    cli.main(["save", "again:look,windows"])
+    assert store.newest("again").parts["look.lockscreen"].pointer == str(v.ref)
+    archive.export(v, tmp_path / "y.retheme")
+    lost = set(members(tmp_path / "x.retheme")) - set(members(tmp_path / "y.retheme"))
+    assert lost == {"assets/data/wallpapers/LICENSE-pack"}, "that of single files is only in the pack"
+    cli.main(["check", "mine"])
+    assert "install it from your system's packages" in capsys.readouterr().out
+    # what a pack brought goes when nothing uses it
+    write(paths.config() / "kwinrc", ""), write(paths.config() / "kdeglobals", ""), write(paths.config() / "ksplashrc", "")
+    write(paths.config() / "gtk-3.0/settings.ini", "")
+    state.set_loaded(dict.fromkeys(state.loaded()))
+    for step in state.undo_entries():
+        shutil.rmtree(step)
+    cli.main(["remove", "again", "mine"])
+    assert store.brought() == {} and not (data / "wallpapers/Hill").exists() and not (data / "kwin/tabbox/Row").exists()
+
+
+def test_programs_in_new_places_are_named_too(full, tmp_path, move):
+    archive.export(full, tmp_path / "x.retheme")
+    move()
+    with pytest.raises(SystemExit):
+        cli.main(["import", str(tmp_path / "x.retheme")])
+    with archive.opened(tmp_path / "x.retheme") as pack:
+        pack.name()
+        assert "data/kwin/effects/Wobble (1 file)" in pack.programs()
+
+
+@pytest.mark.parametrize("parts, number", [("look.icons,look.colors", 2), ("look.switcher", 4)])
+def test_older_versions_can_read_what_they_know(full, tmp_path, parts, number):
+    """Only packs with something in a new place say that they need a newer retheme."""
+    cli.main(["export", f"mine:{parts}", "--file", str(tmp_path / "x.tar.gz")])
+    with tarfile.open(tmp_path / "x.tar.gz") as tar:
+        assert json.load(tar.extractfile("retheme.json"))["format"] == number
+
+
+def test_the_picture_of_the_locked_screen_stays(full, tmp_path):
+    """Even if the user deletes it later."""
+    (tmp_path / "first/Pictures/lock.png").unlink()
+    whole, _ = store.follow(store.newest("mine"))
+    group = whole.parts["look.lockscreen"].settings["kscreenlockerrc"]["Greeter][Wallpaper][org.kde.image][General"]
+    assert Path(group["Image"].removeprefix("file://")).read_text() == "lock"
+    assert archive.export(full, tmp_path / "x.retheme").missing == []
+
+
+def test_a_theme_saved_before_that_says_so(full, tmp_path):
+    v = store.newest("mine")
+    v.parts["look.lockscreen"].pictures = {}
+    (v.folder / "lockscreen.png").unlink()
+    v.date, v.hash = "", v.digest()
+    (v.folder / store.FILE).write_text(v.dump())
+    v.folder.rename(v.folder.with_name(v.hash))
+    report = archive.export(store.newest("mine"), tmp_path / "x.retheme")
+    assert any("save the theme again" in x for x in report.left)
+
+
+def test_a_kvantum_theme_inside_of_a_gtk_theme(look, tmp_path):
+    """The folder it is in is packed."""
+    write(tmp_path / "first/.themes/Deep/Kvantum/Deep.svg", "<svg/>")
+    f = KFile.read(paths.config() / "Kvantum/kvantum.kvconfig")
+    f.set("General", "theme", "Deep")
+    f.write(paths.config() / "Kvantum/kvantum.kvconfig")
+    cli.main(["save", "deep:look.controls"])
+    archive.export(store.newest("deep"), tmp_path / "x.retheme")
+    assert "assets/home/.themes/Deep/Kvantum/Deep.svg" in members(tmp_path / "x.retheme")
+
+
+def test_where_pictures_are_on_another_computer():
+    assert paths.picture(Path("/usr/share/wallpapers/Hill/contents/images/1.png")) == ("Hill", "contents/images/1.png")
+    assert paths.picture(Path("/usr/share/wallpapers/Hill")) == ("Hill", "")
+    one, two = (paths.picture(Path(f"/usr/share/{x}/a b.jpg"))[0] for x in "xy")
+    assert one != two and one.startswith("a b-") and one.endswith(".jpg")
+    assert paths.here("file:///nowhere/x.png") == "file:///nowhere/x.png" and paths.here("") == ""
+
+
+@pytest.mark.parametrize("out, name", [
+    ("fonts-x: /usr/share/x\n", "fonts-x"), ("a, b: /usr/share/x\n", ""), ("x\ny\n", ""),
+    ("diversion by a from: /x\nb: /usr/share/x\n", "b"),
+])  # fmt: skip
+def test_which_package_something_is_from(monkeypatch, tmp_path, out, name):
+    monkeypatch.setattr(assets, "_OWNERS", (("nothing-here",), ("owner",)))
+
+    def run(args, **_):
+        if args[0] != "owner":
+            raise FileNotFoundError
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    monkeypatch.setattr(assets.subprocess, "run", run)
+    assert assets.package(tmp_path / "x") == name
+
+
+def test_plugins_that_are_not_there(monkeypatch, tmp_path):
+    (tmp_path / "org.kde.kdecoration3").mkdir()
+    write(tmp_path / "org.kde.kdecoration3/org.kde.kwin.aurorae.so"), write(tmp_path / "styles/klassy6.so")
+    monkeypatch.setattr(assets, "plugins", lambda: [tmp_path])
+
+    def lack(style, library):
+        v = Layer("x", {"look.controls": Content({"kdeglobals": {"KDE": {"widgetStyle": style}}}),
+                        "look.titlebars.style": Content({"kwinrc": {"org.kde.kdecoration2": {"library": library}}})})  # fmt: skip
+        return [(n.name, assets.how_to_get(n)) for n in assets.compiled(v) if not n.found]
+
+    assert lack("Klassy", "org.kde.kwin.aurorae") == lack("Fusion", "org.kde.kwin.aurorae") == []
+    assert lack("Breeze", "org.kde.kwin.aurorae.v2") == [("org.kde.kwin.aurorae.v2", "it comes with Plasma 6.6 and newer")]
+    assert [n for n, _ in lack("kvantum-dark", "org.kde.klassy")] == ["Kvantum", "org.kde.klassy"]
+    monkeypatch.setattr(assets, "plugins", list)
+    assert lack("kvantum", "org.kde.klassy") == [], "a system that keeps them elsewhere"

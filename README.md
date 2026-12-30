@@ -60,7 +60,7 @@ dark one by itself. If that is all you need, you don't need retheme.
 | **Going back** | no undo; a new panel layout deletes your panels and their widgets | `retheme undo` brings everything back, panels included, up to ten times |
 | **Applying a part** | the look, the layout, or both | any part, and several themes on top of each other |
 | **Older versions** | no | yes |
-| **On another computer** | the styles it names have to be there | `retheme export` packs those in your home folder |
+| **On another computer** | the styles it names have to be there | `retheme export` packs everything but compiled programs |
 
 They get along: most themes of retheme contain a Global Theme, and what you set in System Settings is saved by
 `retheme save` like everything else.
@@ -249,16 +249,17 @@ shared, and stay as long as any theme uses them.
 ```sh
 retheme export mine               # writes mine.retheme
 retheme export mine:look          # only the look
+retheme export mine --slim        # without what comes from your system's packages
 retheme import mine.retheme       # on the other computer
 retheme mine
 ```
 
-The file includes the themes that `mine` builds on, and the icons, fonts and wallpaper it uses from your
-home folder. Importing adds what isn't there yet.
+The file has everything `mine` uses: the themes it builds on, icons, fonts, pointers, wallpapers, splash screen,
+panel widgets and so on, whether they are from KDE's *Get New…*, from your system's packages or your own. Importing
+adds what isn't there yet.
 
-**This works between distributions**, as nothing in a theme is compiled. What came with your system isn't packed,
-such as an icon theme from a package: importing says what is missing, and you install that there, or load the theme
-without it with `--force`. Kvantum has to be installed there, too.
+**This works between distributions.** Only compiled programs can't come along, such as the Kvantum style: `export`
+names them, and `import` says if one is missing. Everything else is packed, except what is part of Plasma itself.
 
 ### Themes from elsewhere
 
@@ -357,7 +358,8 @@ belong to their authors; [the list](https://github.com/marcojez/retheme-default-
 may do with each. One font may not be sold or changed.
 
 **Sharing a file made with `retheme export`?** It can contain icons, fonts and pictures from your own
-computer, and their licences apply.
+computer, and their licences apply. Those of your system's packages are packed as well, and `export` names what has
+none.
 
 **Not affiliated.** This project has no connection with, or endorsement from, the companies, films or
 series that inspired the themes. Their names are trademarks of their owners and are only used to say
