@@ -44,7 +44,7 @@
 - 📌 **Leaves what's yours alone:** the programs you pinned, your shortcuts and your window rules stay.
 
 <p align="center">
-  <img alt="Typing retheme macintosh, amiga, c64, win95, lcars and grid, then undo; the desktop follows each time" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/docs/images/switching.gif">
+  <img alt="Typing retheme macintosh, amiga and win95, and the desktop follows each time. Then macintosh with the wallpaper of winxp, a dock added by hand, and retheme save mine. After retheme lcars, retheme mine brings all of that back, and retheme undo returns to lcars" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/docs/images/switching.gif">
 </p>
 
 ## Isn't that what Global Themes do?
