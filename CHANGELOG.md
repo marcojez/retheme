@@ -3,7 +3,7 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-## Next
+## 0.7.1
 
 **Fixed**
 
