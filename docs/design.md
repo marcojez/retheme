@@ -95,6 +95,9 @@ How the default themes are drawn, and what that has to work around, is in
   (`switch._terminals`). They only know the profiles that existed when they started.
 - Programs load a widget style again only if its name changes. Two Kvantum themes are both
   called `kvantum`, so the style is Fusion for half a second in between.
+- When the Global Menu widget comes or goes, Plasma changes the list of modules that GTK programs load. They cannot
+  unload the one for menus without crashing later, so once it is there, it stays (`gtk.py`).
+- KWin shows the title bars of maximized windows at once if it is to, but hides them only the next time one is maximized.
 - systemd refuses to start Plasma a fourth time within a minute; its count is cleared first.
 - Plasma reports a wallpaper's colour as a number or text, depending on who set it, and takes
   back neither: colours go through its scripting interface.

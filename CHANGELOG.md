@@ -3,6 +3,29 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.8.0
+
+**Whether maximized windows have a title bar is a part of a theme now**, `look.titlebars.maximized`:
+
+- If you had KWin hide those title bars, they stayed hidden in every theme, also in those with menus in each window,
+  where nothing was left to close the window with. Themes can say it now, and `retheme undo` brings your setting back.
+- To keep yours whatever the theme, exclude that part in a `[[load]]` rule. For one theme:
+  `retheme win95:-look.titlebars.maximized`.
+- `save` keeps it with the look. Themes you saved before don't have it and leave it alone, so save yours again if you hide
+  title bars.
+
+**Fixed**
+
+- Programs made with GTK could crash when you loaded a theme with menus at the top of the screen after one without:
+  xdg-desktop-portal-gtk, which shows file dialogs, and also Edge and Remmina. Plasma has them unload the module for these
+  menus, which it doesn't survive. retheme now leaves it in the list, where it does nothing without such a panel. Programs
+  that have already lost it can still crash once, until you log in again.
+
+**What works differently**
+
+- The next default themes need this version. `retheme update` gets both; older versions say that they need a newer retheme.
+- The same goes for files made with `retheme export` from a look you save with this version.
+
 ## 0.7.2
 
 **Fixed**

@@ -240,7 +240,7 @@ def test_a_theme_without_the_part_leaves_the_others_size(desktop, tmp_path):
     assert len(store.versions("both")) == 2, "the second is not the same, although all it has is"
     cli.main(["small", "colours"])
     assert usual(desktop) == "32" and state.loaded()[COLOURS].startswith("colours@")
-    for name, number in (("small:look.colors", archive.SINGLE), ("both", archive.PARTED)):
+    for name, number in (("small:look.colors", archive.SINGLE), ("both", archive.TITLED)):
         cli.main(["export", name, "--file", str(tmp_path / f"{number}.retheme")])
         with archive.opened(tmp_path / f"{number}.retheme") as pack:
             assert DOLPHIN not in pack.main[0].parts and pack.about["format"] == number
@@ -277,7 +277,7 @@ def test_an_undo_step_from_before(desktop, noted, after):
 
 def test_packs_say_if_they_need_this_version(desktop, tmp_path, monkeypatch):
     cli.main(["save", "mine"])
-    for name, number in (("small", archive.SINGLE), ("mine", archive.PARTED)):
+    for name, number in (("small", archive.SINGLE), ("mine", archive.TITLED)):
         file = tmp_path / f"{name}.retheme"
         cli.main(["export", name, str(file)])
         with archive.opened(file) as pack:

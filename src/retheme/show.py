@@ -20,7 +20,7 @@ from retheme import (
 )  # fmt: skip
 from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import (
-    APPLETS, BAR, DOLPHIN, GROUPS, LAYOUT, MENU, PARTS, about, phrase, resolve, tree, within,
+    APPLETS, BAR, DOLPHIN, GROUPS, LAYOUT, MAXIMIZED, MENU, PARTS, about, phrase, resolve, tree, within,
 )  # fmt: skip
 from retheme.store import Trouble
 
@@ -141,6 +141,7 @@ def _words(layer: Layer, part: str) -> str:
         "look.titlebars.style": lambda: value("kwinrc", "org.kde.kdecoration2", "theme").removeprefix(
             "__aurorae__svg__"),
         "look.titlebars.buttons": buttons,
+        MAXIMIZED: lambda: "without one" if value("kwinrc", "Windows", "BorderlessMaximizedWindows") == "true" else "with one",
         "look.panelstyle": lambda: value("plasmarc", "Theme", "name"),
         "look.icons": lambda: value("kdeglobals", "Icons", "Theme"),
         "look.pointer.theme": lambda: value("kcminputrc", "Mouse", "cursorTheme"),

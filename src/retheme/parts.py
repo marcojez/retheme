@@ -76,6 +76,9 @@ MAYBE = ("look.apps.kate", "look.apps.vscode")
 DOLPHIN = "look.apps.dolphin"
 _SIZES = ("IconSize", "PreviewSize")
 
+#: Whether maximised windows have a title bar. Before 0.8, "windows.other" had this (see :mod:`retheme.maximized`).
+MAXIMIZED = "look.titlebars.maximized"
+
 #: names for several parts
 GROUPS = {
     "look": "everything you see: colours, shapes, letters and pictures",
@@ -117,6 +120,9 @@ _ALL = (
     )),
     Part("look.titlebars.buttons", "which buttons, and on which side", (
         Rule("kwinrc", _DECORATION, ("ButtonsOnLeft", "ButtonsOnRight")),
+    )),
+    Part(MAXIMIZED, "whether maximized windows have one, too", (
+        Rule("kwinrc", "Windows", ("BorderlessMaximizedWindows",)),
     )),
     Part("look.panelstyle", "how panels and their pop-ups are drawn: the Plasma style", (
         Rule("plasmarc", "Theme"),
