@@ -58,7 +58,9 @@ class Part:
 #: What the Global Theme sets, which Plasma keeps apart: a key there belongs to the part it is
 #: the default for.
 DEFAULTS = "kdedefaults/"
-DEFAULTED = ("kcminputrc", "kdeglobals", "ksplashrc", "kwinrc", "plasmarc", "kscreenlockerrc")
+DEFAULTED = (
+    "kcminputrc", "kdeglobals", "ksplashrc", "kwinrc", "plasmarc", "kscreenlockerrc", "dolphinrc",
+)  # fmt: skip
 #: ... or else to this one, which also has the Global Theme's name
 REST = "look.colors"
 
