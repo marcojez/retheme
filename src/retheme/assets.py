@@ -51,10 +51,31 @@ def icon_theme(name: str) -> bool:
 def linked(top: Path) -> set[Path]:
     """The icon themes next to this one that links in it lead to."""
     around, own = os.path.realpath(top.parent) + "/", os.path.realpath(top)
-    found = set()
-    for folder, folders, files in os.walk(top):
-        for path in (f"{folder}/{n}" for n in (*folders, *files)):
-            if os.path.islink(path) and (real := os.path.realpath(path)).startswith(around):
+    found: set[Path] = set()
+    where: dict[str, str] = {}  # a folder as links write it -> the real one
+    queue = [own]
+    while queue:
+        folder = queue.pop()
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry.is_symlink():
+                if entry.is_dir():
+                    queue.append(entry.path)
+                continue
+            # Icon themes have thousands of links, nearly all to a neighbour. What those lead to is
+            # looked at anyway, so only links that leave the theme are followed: that is what takes long.
+            beside, slash, name = os.readlink(entry.path).rpartition("/")
+            if not slash and name not in (".", ".."):
+                continue
+            beside = os.path.join(folder, beside + slash)
+            if beside not in where:
+                where[beside] = os.path.realpath(beside)
+            if name not in ("", ".", "..") and f"{where[beside]}/".startswith(f"{own}/"):
+                continue
+            if (real := os.path.realpath(entry.path)).startswith(around):
                 found.add(top.parent / real.removeprefix(around).partition("/")[0])
     return {p for p in found if os.path.realpath(p) != own}
 

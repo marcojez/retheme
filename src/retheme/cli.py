@@ -362,6 +362,7 @@ def cmd_clean(args: argparse.Namespace) -> None:
         if input("Delete them? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Nothing was deleted")
             return
+    print("Deleting… icons are many small files, so this can take a moment", flush=True)
     for folder in steps if args.undo else ():
         shutil.rmtree(folder)
     store.remove([v.ref for v in idle])

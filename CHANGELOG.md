@@ -3,6 +3,13 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## Next
+
+**Fixed**
+
+- `retheme clean` and `retheme remove` no longer take minutes when there are many theme versions. To see which icons
+  are still needed, they searched the same icon themes for links again for each version.
+
 ## 0.7.1
 
 **Fixed**

@@ -248,6 +248,39 @@ def test_icons_stay_while_any_theme_uses_them(site):
     assert store.brought() == {} and not any(paths.place(n).exists() for n in packed)
 
 
+def test_icon_themes_are_searched_for_links_once(site, monkeypatch):
+    """However many themes use them: they have thousands of files."""
+    searched, real = [], archive.assets.linked
+    monkeypatch.setattr(archive.assets, "linked", lambda top: searched.append(top.name) or real(top))
+    for name in ("Dark", "Old"):
+        folder = paths.data() / "icons" / name
+        folder.mkdir(parents=True)
+        (folder / "index.theme").write_text(f"[Icon Theme]\nName={name}\n")
+    for name in ("one", "two", "three"):
+        plain(name, look_icons=Content({"kdeglobals": {"Icons": {"Theme": "Dark"}}}))
+    gone = plain("gone")
+    store._set_brought({"data/icons/Old": [str(gone.ref)]})
+    cli.main(["remove", "gone"])
+    assert searched.count("Dark") == 1 and not (paths.data() / "icons/Old").exists()
+
+
+def test_where_links_in_icon_themes_lead(tmp_path):
+    for name in ("Top/16/a.svg", "Side/16/b.svg", "Far/16/c.svg", "Folder/16/d.svg", "Deep/e.svg", "Alone/f.svg"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("")
+    top = tmp_path / "Top"
+    for link, to in (("16/near.svg", "a.svg"), ("16/gone.svg", "nowhere.svg"), ("up.svg", "16/../16/a.svg"),
+                     ("16/loop.svg", "loop.svg"), ("16/chain.svg", "side.svg"), ("16/side.svg", "../../Side/16/b.svg"),
+                     ("22", "../Folder/16"), ("32", "16"), ("16/self", ".."), ("whole.svg", tmp_path / "Far/16/c.svg"),
+                     ("out.svg", "/etc/hostname"), ("16/through.svg", "../22/deep.svg")):  # fmt: skip
+        (top / link).symlink_to(to)
+    (tmp_path / "Folder/16/deep.svg").symlink_to("../../Deep/e.svg")
+    (tmp_path / "Named").symlink_to("Top")
+    want = {tmp_path / n for n in ("Side", "Folder", "Far", "Deep")}
+    assert archive.assets.linked(top) == archive.assets.linked(tmp_path / "Named") == want
+    assert archive.assets.linked(tmp_path / "Alone") == archive.assets.linked(tmp_path / "None") == set()
+
+
 def test_icons_of_the_users_own_stay(site):
     own = paths.data() / "icons/New/index.theme"
     own.parent.mkdir(parents=True)
