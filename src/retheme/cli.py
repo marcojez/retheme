@@ -141,6 +141,8 @@ def cmd_load(args: argparse.Namespace) -> None:
         # it saves a size chosen in a window only when that is closed
         print("Dolphin is open: close it to see the theme's size of icons. If you changed the size in that "
               "window, load the theme again afterwards.")  # fmt: skip
+    if result.new_fonts:
+        print("Its fonts are new here: programs that are open show other ones until you open them again.")
     print(f"Loaded {s.title} ({len(result.changes)} settings changed). Back: retheme undo")
 
 

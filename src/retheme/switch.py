@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import config, favourites, live, paths, personal, shortcuts, state, store, zoom
+from retheme import assets, config, favourites, live, paths, personal, shortcuts, state, store, zoom
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
@@ -36,6 +36,8 @@ class SwitchError(RuntimeError):
 class Result:
     changes: list[Change]
     warnings: list[str] = field(default_factory=list)
+    #: some of the theme's fonts were not there when the last one was loaded
+    new_fonts: bool = False
 
 
 def take(
@@ -208,6 +210,7 @@ def load(
         raise SwitchError("; ".join(t.text for t in trouble if t.kind == "error"))
     warnings = list(dict.fromkeys(t.text for t in trouble))
     reread = any(n.startswith("data/konsole/") for n in store.provide(s))
+    new_fonts = _new_fonts(s)
     plasma = live.running(live.PLASMA[0])
     live.write_layout(finish=any(p in s.parts for p in LAYOUT))
     # asked for now: a new panel layout brings its own wallpaper along
@@ -270,7 +273,24 @@ def load(
     if backup:
         set_loaded({p: content.theme for p, content in s.parts.items() if content.theme})
         store.tidy()
-    return Result(changes + files + menu, warnings)
+    return Result(changes + files + menu, warnings, new_fonts)
+
+
+def _new_fonts(s: Layer) -> bool:
+    """Tell KWin about fonts that came after it was started. Returns whether they came after the last theme
+    was loaded, so that open programs do not know them either."""
+    if not (s.has("look.fonts") and live.running(live.KWIN)):
+        return False
+    try:
+        start = live.since(live.KWIN)
+        new = {f: at for f in assets.text_fonts(s) if (at := f.stat().st_ctime) > start}
+        if new:
+            live.teach_kwin(new)
+    except (live.BusError, OSError):
+        return False  # it has them after the next login
+    file = paths.state() / state.LOADED
+    last = file.stat().st_mtime if file.exists() else 0
+    return any(at > last for at in new.values())
 
 
 def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:
@@ -419,7 +439,7 @@ def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool) -> list[
         except live.BusError as error:
             warnings.append(f"{what}: {error}")
 
-    if not live.running("org.kde.KWin"):
+    if not live.running(live.KWIN):
         warnings.append("no running Plasma session found: log in again to see the changes")
         return warnings
     by_file: dict[str, list[Change]] = {}

@@ -3,6 +3,15 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.7.1
+
+**Fixed**
+
+- Right after installing a theme with new fonts, the titles of windows were in another font, often a taller one, until you
+  logged in again. Now they are right at once, only a little softer in themes with pixel fonts until then.
+- Programs that are open while a theme brings new fonts show other ones until you open them again. That can't be
+  changed, but retheme tells you now.
+
 ## 0.7.0
 
 **The size of icons in Dolphin is a part of its own now**, `look.apps.dolphin`, so you can choose it like any other:
