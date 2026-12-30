@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import assets, config, favourites, live, paths, personal, shortcuts, state, store, zoom
+from retheme import assets, config, favourites, gtk, live, paths, personal, shortcuts, state, store, zoom
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
@@ -220,7 +220,7 @@ def load(
     rearrange = bool(menu) or any(c.part in LAYOUT for c in changes)
     ask_kwin = s.has("shortcuts") and live.running(live.KEYS[0])
 
-    managed = False
+    managed, menus = False, gtk.has_menus()
     if rearrange and plasma:
         # Plasma writes its layout when it stops, and only reads it when it starts
         managed = live.stop_plasma()
@@ -245,6 +245,8 @@ def load(
     finally:
         if rearrange and plasma:
             live.start_plasma(managed)
+        if menus:
+            gtk.keep_menus()
 
     if rearrange and present and "look.wallpaper" not in s.parts:
         s = replace(s, parts={**s.parts, "look.wallpaper": Content(wallpapers=present)})
@@ -462,7 +464,10 @@ def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool) -> list[
         attempt("fonts", live.notify_global, live.FONT)
         attempt("fonts", live.refresh_fonts)
         if restart and live.running(live.PLASMA[0]):
+            menus = gtk.has_menus()
             attempt("Plasma", live.restart_plasma)
+            if menus:
+                gtk.keep_menus()
     if any(g == "Icons" for g, _ in keys):
         attempt("icons", live.refresh_icons)
     if ("KDE", "widgetStyle") in keys:

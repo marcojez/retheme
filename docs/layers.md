@@ -43,6 +43,7 @@ Only the ends of the tree have content; the others are names for a group.
 | `look.colors` | colour scheme, accent colour |
 | `look.controls` | widget style, Kvantum |
 | `look.titlebars.style`, `.buttons` | title bar theme and borders; which buttons, on which side |
+| `look.titlebars.maximized` | whether maximized windows have a title bar, too |
 | `look.panelstyle` | Plasma style |
 | `look.icons` | |
 | `look.pointer.theme`, `.size` | |
@@ -77,6 +78,9 @@ Only the ends of the tree have content; the others are names for a group.
   versions of retheme can load them. A whole look from before 0.7 without any size has the part, but is
   *silent*: the last theme's size goes, the user's own stays. A new theme with colours but without that part has
   `"lacks": ["look.apps.dolphin"]`, or it would be taken for one from before.
+- `look.titlebars.maximized` is new in 0.8. Before, `windows.other` had its only setting, and themes with that part are
+  still stored that way (`maximized.py`), so their hashes did not change. Older versions of retheme can't load a theme that
+  has the part without `windows.other`, as the default themes do: their settings have to be where they expect them.
 - A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
   loading one never creates a program's settings.
 

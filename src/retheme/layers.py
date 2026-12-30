@@ -18,10 +18,11 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import jsonc, layout, paths, personal, shortcuts, source, zoom
+from retheme import jsonc, layout, maximized, paths, personal, shortcuts, source, zoom
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
-    APPLETS, BAR, DEFAULTS, DOLPHIN, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
+    APPLETS, BAR, DEFAULTS, DOLPHIN, LAYOUT, MAXIMIZED, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of,
+    within,
 )  # fmt: skip
 
 FORMAT = 2
@@ -130,6 +131,7 @@ class Layer:
         parts = {k: c.stored() for k, c in self.parts.items()}
         if self.name != STEP:
             parts = zoom.together(parts, self.parts[DOLPHIN].silent if DOLPHIN in parts else ())
+            parts = maximized.together(parts)
         data = {"parts": parts, "assets": self.assets}
         if self._lack():
             data["lacks"] = [DOLPHIN]
@@ -164,6 +166,7 @@ class Layer:
         version = folder.name if folder and re.fullmatch("[0-9a-f]{64}", folder.name) else ""
         ref, assets = str(Ref(d["name"], version)), d.get("assets", {})
         stored, silent = zoom.apart(paths.local(d["parts"], version if assets else ""))
+        stored = maximized.apart(stored)
         parts = {p: Content.read(stored[p], ref, folder) for p in PARTS if p in stored and p not in d.get("lacks", ())}
         if DOLPHIN in parts:
             parts[DOLPHIN].silent = silent
@@ -272,7 +275,7 @@ OLD_PARTS = {
 
 
 #: parts of the look that 0.1 did not know. Nor did its themes change them.
-UNKNOWN_THEN = ("look.switcher", *MAYBE)
+UNKNOWN_THEN = ("look.switcher", MAXIMIZED, *MAYBE)
 
 
 def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:

@@ -25,7 +25,7 @@ from pathlib import Path
 from retheme import assets, paths, source, state
 from retheme.kconfig import write_atomic
 from retheme.layers import FILE, Change, Content, Layer, Ref, capture, digest, placed, stored, with_pictures
-from retheme.parts import expand, phrase
+from retheme.parts import MAXIMIZED, expand, phrase
 
 RETHEME = "retheme"  # the family of the default themes
 DECORATION = ("kwinrc", "org.kde.kdecoration2")
@@ -279,7 +279,7 @@ def follow(layer: Layer, seen: tuple[Ref, ...] = ()) -> tuple[Layer, list[Troubl
                 parts[part] = replace(inner.parts[part], theme=content.theme,
                                       pointer=str(target.ref))  # fmt: skip
                 continue
-        if target:
+        if target and part != MAXIMIZED:  # (one from before 0.8 may not have it, see ``maximized.apart``)
             trouble.append(Trouble("error", part, f"{target.ref.short} does not have it"))
     return replace(layer, parts=parts), trouble
 
