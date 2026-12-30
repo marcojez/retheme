@@ -5,7 +5,7 @@ import json
 import pytest
 
 import packs
-from retheme import choose, cli, compare, config, paths, store, switch
+from retheme import choose, cli, compare, config, paths, state, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Content, Layer, Ref
 
@@ -217,6 +217,48 @@ def test_cleaning_up(desktop, capsys, monkeypatch):
     assert store.get(base.ref), "mine needs it"
     cli.main(["clean"])
     assert "nothing to clean up" in capsys.readouterr().out
+
+
+def test_cleaning_up_the_undo_steps(desktop, capsys, monkeypatch):
+    old = theme("a", icons="1")
+    cli.main(["a"])
+    theme("a", icons="2")
+    cli.main(["a"])
+    undo = state.undo_folder()
+    step = max(undo.iterdir())  # the desktop as the older version left it, with a change of the user's
+    content = Layer.load(step)
+    content.parts["look.icons"].uses = [str(old.ref)]
+    content.save(step)
+    capsys.readouterr()
+    cli.main(["clean"])
+    said = capsys.readouterr().out
+    assert "1 more version only needed by undo steps: retheme clean --undo" in said and store.get(old.ref)
+    with pytest.raises(SystemExit, match="add --yes"):
+        monkeypatch.setattr("sys.stdin", open("/dev/null"))
+        cli.main(["clean", "--undo"])
+    said = capsys.readouterr().out
+    assert "undo step 1" in said and "undo step 2" in said and "only copy" in said and old.ref.short in said
+    assert len(state.undo_entries()) == 2 and store.get(old.ref)
+    cli.main(["clean", "--undo", "--yes"])
+    assert "Deleted 1 version and 2 undo steps" in capsys.readouterr().out
+    assert state.undo_entries() == [] and [v.value("kdeglobals", "Icons", "Theme") for v in store.every()] == ["2"]
+    cli.main(["clean", "--undo"])
+    assert "nothing to clean up" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="nothing to undo"):
+        cli.main(["undo"])
+
+
+def test_fonts_and_pictures_are_a_dependency_wherever_they_are_named(desktop):
+    """The clock's font, and the picture of the menu's button."""
+    win95, _ = packs.install("win95")
+    (desktop / "Code/User").mkdir(parents=True)
+    (desktop / "Code/User/settings.json").write_text("""{"editor.fontFamily": "'Retheme W95FA', monospace"}""")
+    picture = next(paths.place(n) for n in store.register() if n.endswith("start.svg"))
+    (desktop / "plasma-org.kde.plasma.desktop-appletsrc").write_text(
+        f"[Containments][1]\nplugin=org.kde.panel\n\n[Containments][1][Applets][2][Configuration][General]\nicon={picture}\n")
+    cli.main(["save", "mine:vscode,panels,icons"])
+    assert {p: c.uses for p, c in store.newest("mine").parts.items()} == {
+        "look.apps.vscode": [str(win95.ref)], "panels": [str(win95.ref)], "look.icons": []}
 
 
 def test_files_a_setting_names_are_a_dependency(desktop):

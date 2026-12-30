@@ -113,6 +113,8 @@ class Layer:
     #: its files in KDE's folders, by portable name -> SHA-256
     assets: dict[str, str] = field(default_factory=dict)
     hash: str = ""
+    #: parts that were made its own (see :mod:`retheme.bake`) -> the version they are from
+    baked: dict[str, str] = field(default_factory=dict)
 
     @property
     def ref(self) -> Ref:
@@ -134,6 +136,8 @@ class Layer:
             "format": FORMAT, "name": self.name, "origin": self.origin, "title": self.title,
             "date": self.date, "family": self.family, **self.body(),
         }  # fmt: skip
+        if self.baked:
+            data["baked"] = self.baked
         return json.dumps(data, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
 
     @classmethod
@@ -149,6 +153,7 @@ class Layer:
         return cls(
             d["name"], {p: Content.read(parts[p], ref, folder) for p in PARTS if p in parts},
             source.modern(d["origin"], d["name"]), d["title"], d["date"], folder, d.get("family", ""), assets, version,
+            {str(p): str(ref) for p, ref in d.get("baked", {}).items()},
         )  # fmt: skip
 
     @classmethod

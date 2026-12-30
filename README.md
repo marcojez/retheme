@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img alt="KDE Plasma 6" src="https://img.shields.io/badge/KDE%20Plasma-6-1d99f3?logo=kde&logoColor=white">
+  <img alt="KDE Plasma 6.6 or newer" src="https://img.shields.io/badge/KDE%20Plasma-6.6%2B-1d99f3?logo=kde&logoColor=white">
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white">
   <img alt="29 themes" src="https://img.shields.io/badge/themes-29-ff9900">
   <a href="#licence-and-sharing"><img alt="Code licence: MIT" src="https://img.shields.io/badge/code-MIT-2ea44f"></a>
@@ -17,6 +17,7 @@
 </p>
 
 <p align="center">
+  <a href="#isnt-that-what-global-themes-do">Compared to Global Themes</a> ·
   <a href="#install">Install</a> ·
   <a href="#themes">Themes</a> ·
   <a href="#use">Use</a> ·
@@ -46,10 +47,28 @@
   <img alt="Typing retheme macintosh, amiga, c64, win95, lcars and grid, then undo; the desktop follows each time" src="https://raw.githubusercontent.com/marcojez/retheme-default-themes/main/docs/images/switching.gif">
 </p>
 
+## Isn't that what Global Themes do?
+
+Partly. Plasma's *System Settings > Global Theme* also switches the whole look, and since Plasma 6.6 it can save
+yours. It is built in, needs no terminal, has many themes in the KDE Store and can switch between a light and a
+dark one by itself. If that is all you need, you don't need retheme.
+
+| | Global Themes | retheme |
+|---|---|---|
+| **Covers** | colours, widget style, title bars, icons, pointer, splash screen, panels | those, and fonts, title bar buttons, Kvantum, the terminal, Kate and VS Code; if you ask, also shortcuts, window rules and settings of programs |
+| **Saving yours** | notes the names of the styles in use | keeps the settings, and refers to the exact version of the themes they came from |
+| **Going back** | no undo; a new panel layout deletes your panels and their widgets | `retheme undo` brings everything back, panels included, up to ten times |
+| **Applying a part** | the look, the layout, or both | any part, and several themes on top of each other |
+| **Older versions** | no | yes |
+| **On another computer** | the styles it names have to be there | `retheme export` packs those in your home folder |
+
+They get along: most themes of retheme contain a Global Theme, and what you set in System Settings is saved by
+`retheme save` like everything else.
+
 ## Themes
 
 They live in a repository of their own, [retheme-default-themes](https://github.com/marcojez/retheme-default-themes), and
-`retheme install` fetches them. You can also install [themes that others made](#themes-from-elsewhere).
+`retheme install --all` fetches them. You can also install [themes that others made](#themes-from-elsewhere).
 
 <table>
   <tr>
@@ -87,24 +106,25 @@ They live in a repository of their own, [retheme-default-themes](https://github.
 
 ## Install
 
-You need **Plasma 6**, **Python 3.11** or newer, **pipx** and the **Kvantum** style for Qt 6. On Debian,
+You need **Plasma 6.6** or newer, **Python 3.11** or newer, **pipx** and the **Kvantum** style for Qt 6. On Debian,
 Ubuntu and their relatives:
 
 ```sh
 sudo apt install pipx qt6-style-kvantum
 ```
 
-Elsewhere, look for a package called `kvantum`. Then:
+Elsewhere, look for a package called `kvantum`. (Before Plasma 6.6, most themes' title bars don't work.) Then:
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
-retheme install     # downloads all themes (60 MB), but does not switch to any
+retheme install --all          # downloads all themes (60 MB), but does not switch to any
 ```
 
 For just one or two, name them: `retheme install c64 amiga`. Icons and fonts they need come along.
+`retheme install --list` shows what there is, and `retheme install --load c64` switches to it at once.
 
 If the terminal answers `retheme: command not found`, run `pipx ensurepath`, open a new terminal and
-carry on with `retheme install`.
+carry on with `retheme install --all`.
 
 **Log out and back in once**, so that Plasma notices the new fonts. That's it:
 
@@ -115,9 +135,11 @@ retheme c64
 **To update** the program and the themes ([what's new?](CHANGELOG.md)):
 
 ```sh
-pipx upgrade retheme
-retheme update      # says which themes to load again
+retheme update                 # says which themes to load again
 ```
+
+`--app` or `--themes` updates only one of the two, and `retheme update c64` only that theme. Version 0.3 can't update
+itself yet: run `pipx upgrade retheme` first.
 
 ## Use
 
@@ -135,7 +157,7 @@ $ retheme undo
 
 | Command | What it does |
 |---|---|
-| `retheme` | lists all themes; `*` marks the one in use |
+| `retheme` | lists your themes; `*` marks the one in use |
 | `retheme NAME` | switches to it |
 | `retheme undo` | goes back; works several times in a row |
 | `retheme save NAME` | saves the desktop as it is now |
@@ -178,7 +200,7 @@ retheme win95 topmenu             # …to put on top of others
 ### Make it yours
 
 `~/.config/retheme/config.toml` says what a plain `retheme NAME` or `retheme save NAME` does. It's there
-after the first `retheme install`, with every setting explained. For example, to keep your own panels
+after the first theme you install, with every setting explained. For example, to keep your own panels
 with the default themes, and one of your themes on top of everything:
 
 ```toml
@@ -199,10 +221,20 @@ retheme versions mine             # lists them, with what changed in each
 retheme mine@-1                   # the one before the newest
 retheme mine@4b7d                 # a certain one, by the start of its name
 retheme clean                     # deletes those that nothing needs, after asking
+retheme clean --undo              # the undo steps, too, and what only they needed
 ```
 
 A theme you save on top of another one refers to it instead of copying it. retheme therefore won't
-remove what another theme or an undo step still needs, unless you insist with `--force`.
+remove what another theme or an undo step still needs, unless you insist with `--force`. To make your theme
+independent, bake it:
+
+```sh
+retheme bake mine                 # a new version with its own copy of what it took from others
+retheme bake mine:fonts           # only the fonts; the rest still refers to them
+```
+
+It looks the same as before. Icon themes and fonts from elsewhere are too big to copy into each theme: they are
+shared, and stay as long as any theme uses them.
 
 | Command | What it shows |
 |---|---|
@@ -222,7 +254,11 @@ retheme mine
 ```
 
 The file includes the themes that `mine` builds on, and the icons, fonts and wallpaper it uses from your
-home folder. What came with your system is only listed. Importing adds what isn't there yet.
+home folder. Importing adds what isn't there yet.
+
+**This works between distributions**, as nothing in a theme is compiled. What came with your system isn't packed,
+such as an icon theme from a package: importing says what is missing, and you install that there, or load the theme
+without it with `--force`. Kvantum has to be installed there, too.
 
 ### Themes from elsewhere
 
@@ -288,7 +324,7 @@ retheme export mine other --file cool_themes.tar.gz
 | The configuration | `~/.config/retheme/config.toml` |
 | Undo steps (the last 10) | `~/.local/state/retheme` |
 | Copies for KDE of the themes' files | the usual KDE folders, named `Retheme-*` or `org.retheme.*` |
-| Icons and fonts that came with themes | `~/.local/share/icons` and `fonts`; they go with the last theme that brought them |
+| Icons and fonts that came with themes | `~/.local/share/icons` and `fonts`; they go when no theme uses them any more |
 
 Load a look of your own first, then:
 

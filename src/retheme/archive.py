@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import assets, paths, source, store
+from retheme import assets, bake, paths, source, store
 from retheme.choose import NAME
 from retheme.layers import OLD_FILE, Content, Layer, Ref, stored
 from retheme.parts import SAVED, expand
@@ -51,9 +51,6 @@ OWN = re.compile(
     r"|data/org\.kde\.syntax-highlighting/themes/Retheme-[^/]+\.theme"
     r"|config/fontconfig/conf\.d/99-retheme\.conf"
 )
-#: these come with Plasma, or everywhere
-USUAL = re.compile(r"(?i)breeze|org\.kde\.|hicolor$|default$|adwaita$|noto sans|hack$|"
-                   r"/usr/share/wallpapers/Next/?$")  # fmt: skip
 
 
 class ArchiveError(RuntimeError):
@@ -150,13 +147,16 @@ def _folder(ref: Ref) -> Path:
 
 def _anew(v: Layer, whole: Layer, work: Path, partial: bool) -> Layer:
     """The version with only the parts it has, and with pointers to what is there."""
-    if v.assets:
+    if v.assets and v.origin != source.SNAPSHOT:
         raise ArchiveError(f"{v.name} can only be exported as a whole; save the parts under a name "
                            "of your own first")  # fmt: skip
     parts = {p: Content(pointer=c.pointer) if c.pointer else c for p, c in whole.parts.items()}
     new = replace(v, parts=parts, hash="", family=secrets.token_hex(8) if partial else v.family)
+    files = bake.absorb(new, {p: [v.ref] for p, c in parts.items() if not c.pointer}) if v.assets else {}
+    new.assets = store.digests(files)
     new.write(work / "new")
     new.hash = new.digest()
+    store.write_files(work / "new", files, new.hash)
     new.move(work / "new", work / new.hash)
     return new
 
@@ -175,7 +175,7 @@ def _gather(s: Layer, report: Report) -> dict[str, Path]:
             try:
                 name = paths.name(path)
             except ValueError:  # not in the home folder
-                if not USUAL.match(need.name):
+                if not assets.USUAL.match(need.name):
                     system.setdefault(str(need), path)
                 continue
             if name in ours or any(n.startswith(f"{name}/") for n in ours):
@@ -198,27 +198,17 @@ def _add_linked(contents: dict[str, Path], report: Report) -> None:
     queue = [p for name, p in contents.items() if "icons/" in name]
     while queue:
         top = queue.pop()
-        around = os.path.realpath(top.parent) + "/"
-        found = set()
-        for folder, folders, files in os.walk(top):
-            for path in (f"{folder}/{n}" for n in (*folders, *files)):
-                if os.path.islink(path) and (real := os.path.realpath(path)).startswith(around):
-                    found.add(Path(around, real.removeprefix(around).partition("/")[0]))
-        for other in found - {p.resolve() for p in contents.values()}:
-            contents[paths.name(top.parent / other.name)] = top.parent / other.name
+        have = {p.resolve() for p in contents.values()}
+        for other in sorted(p for p in assets.linked(top) if p.resolve() not in have):
+            contents[paths.name(other)] = other
             report.packed.append(f"icon theme “{other.name}” (linked by {top.name})")
             queue.append(other)
 
 
 def _with_package(line: str, path: Path) -> str:
     """Name the package something comes from, on systems that can tell."""
-    try:
-        out = subprocess.run(["dpkg-query", "-S", str(path).rstrip("/")], capture_output=True,
-                             text=True, timeout=20)  # fmt: skip
-    except (OSError, subprocess.TimeoutExpired):
-        return line
-    package = out.stdout.partition(":")[0]
-    return f"{line} (package {package})" if out.returncode == 0 and "," not in package else line
+    package = assets.package(path)
+    return f"{line} (package {package})" if package else line
 
 
 class _Writer:
@@ -539,6 +529,7 @@ def _take_over(v: Layer, origin: str, done: dict[str, str], report: Report) -> s
     before it."""
     old = v.ref  # its name may be new, but the others know it by what is in the file
     before = str(Ref(Path(v.folder).parent.name, v.hash)) if v.folder else ""
+    moved = any(done.get(str(r), str(r)) != str(r) for r in store.links(v))
     for content in v.parts.values():
         content.pointer = done.get(content.pointer, content.pointer)
         content.uses = [done.get(u, u) for u in content.uses]
@@ -557,7 +548,9 @@ def _take_over(v: Layer, origin: str, done: dict[str, str], report: Report) -> s
     if top and source.is_default(top.origin) and not source.is_default(origin):
         # a plain "amiga" stays the one from the repository, whatever this pack says of itself
         v.date = min(v.date, store.earlier(top.date), key=store.age)
-    if v.assets:  # as it is: its files have the version in their names
+    if v.assets and moved:  # it names others that are called something else here
+        store.add(v, store.unversioned(v), dated=True)
+    elif v.assets:  # as it is: its files have the version in their names
         target = paths.themes() / v.name / v.hash
         target.parent.mkdir(parents=True, exist_ok=True)
         folder = Path(str(v.folder))

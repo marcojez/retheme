@@ -3,6 +3,30 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.4.0
+
+**What works differently**
+
+- `retheme install` without names only shows which themes there are. To get them all: `retheme install --all`.
+- `retheme update` updates retheme itself, too, if pipx installed it from the address in the README. To get this
+  version, run `pipx upgrade retheme` once more. `--app` and `--themes` update only one of the two.
+- `retheme list` shows the themes on your computer. Those you could install are in `retheme install --list`.
+
+**New**
+
+- `retheme bake NAME` makes a theme independent of those it was built on, so that they can be removed.
+  `retheme bake NAME:fonts` does it for some parts.
+- `retheme install --load NAME` installs a theme and switches to it.
+- `retheme clean --undo` deletes the undo steps, too, and the versions only they needed.
+- If `retheme remove` refuses, it says how to do without the theme.
+
+**Fixed**
+
+- Removing a theme could delete icons and fonts that other themes still use, if those had been there
+  before. They now stay until nothing uses them. If it happened to you, install one of the other themes again.
+- Saving a theme notices more of what it takes from others, such as the picture on a menu button.
+- The README said that Plasma 6 is enough. Most themes' title bars need Plasma 6.6.
+
 ## 0.3.0
 
 **The themes are no longer part of the program.** They have [a repository of their own](https://github.com/marcojez/retheme-default-themes),

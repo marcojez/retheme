@@ -15,6 +15,14 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
+@pytest.fixture(autouse=True)
+def newest(monkeypatch):
+    """No test asks GitHub which retheme is the newest."""
+    from retheme import __version__, program
+
+    monkeypatch.setattr(program, "newest", lambda: __version__)
+
+
 @pytest.fixture
 def complete(monkeypatch):
     """Act as if everything a theme needs was installed."""

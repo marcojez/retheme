@@ -127,6 +127,11 @@ def local(value, version: str = ""):
     return _swap(value, re.compile(f"-{VERSION}"), f"-{version[:SHORT]}") if version else value
 
 
+def renamed(value, version: str, new: str):
+    """With ``new`` in place of the dash and hash in the names of a version's files."""
+    return _swap(value, _version(version), new)
+
+
 def _version(version: str) -> re.Pattern:
     return re.compile(f"-{version[:SHORT]}(?![0-9a-f])")
 

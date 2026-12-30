@@ -5,15 +5,16 @@ from __future__ import annotations
 import argparse
 import shutil
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from retheme import __version__, choose, config, paths, source, store
+from retheme import __version__, choose, config, paths, source, state, store
 from retheme.layers import Layer, Ref, plan, plan_files, plan_menu
 from retheme.live import BusError
 from retheme.parts import SAVED, expand, phrase
 
 COMMANDS = ("list", "status", "show", "versions", "deps", "diff", "check", "load", "save", "undo",
-            "remove", "clean", "export", "install", "import", "update", "config", "help")  # fmt: skip
+            "bake", "remove", "clean", "export", "install", "import", "update", "config", "help")  # fmt: skip
 #: commands of retheme 0.1 -> what to use now
 GONE = {"delete": "remove", "uninstall": "remove"}
 
@@ -235,23 +236,100 @@ def cmd_remove(args: argparse.Namespace) -> None:
     blocked = {r: who for r, who in needed.items() if who}
     if blocked and not args.force:
         lines = [f"  {r.short} is needed by {', '.join(who)}" for r, who in blocked.items()]
-        raise SystemExit("retheme: nothing was removed\n" + "\n".join(lines) +
-                         "\nRemove them anyway with --force")  # fmt: skip
+        raise SystemExit("\n".join(("retheme: nothing was removed", *lines, *_ways_out(blocked.values()),
+                                    "Remove them anyway with --force")))  # fmt: skip
     store.remove(refs)
     for name in dict.fromkeys(r.name for r in refs):
         gone = [r.short for r in refs if r.name == name]
         print(f"Removed {name}" if not store.newest(name) else f"Removed {', '.join(gone)}")
 
 
+def _ways_out(users: Iterable[Iterable[str]]) -> list[str]:
+    """How to do without what these need, as ``store.reasons`` names them."""
+    names = list(dict.fromkeys(name for who in users for name in who))
+    here = {v.ref.short: v for v in store.every()}
+    top = {n for n in names if n in here and store.newest(here[n].name).hash == here[n].hash}
+    own = [here[n].name for n in names if n in top and here[n].origin == source.SNAPSHOT]
+    out = [f"To make {_and(own)} independent: retheme bake {' '.join(own)}"] if own else []
+    if any(n in here and n not in top for n in names):
+        out.append("Old versions that nothing needs go with: retheme clean")
+    if any(n.startswith("undo step") for n in names):
+        out.append("Undo steps go with: retheme clean --undo")
+    return out
+
+
+def _and(names: Sequence[str]) -> str:
+    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))
+
+
+def cmd_bake(args: argparse.Namespace) -> None:
+    from retheme import bake, compare
+
+    if args.name is not None and len(args.names) != 1:
+        raise SystemExit("retheme: --name is for a single theme")
+    if len({choose.split(text)[0] for text in args.names}) < len(args.names):
+        raise SystemExit("retheme: name each theme only once, with all parts: mine:look.icons,look.fonts")
+    todo = []
+    for text in args.names:
+        name, version, parts = choose.split(text)
+        v = choose.find(name, version)
+        if args.name is not None:
+            if store.newest(_new_name(args.name)):
+                raise SystemExit(f"retheme: there is a theme called {args.name} already")
+        elif v.origin != source.SNAPSHOT:
+            raise SystemExit(f"retheme: {name} was installed and cannot be changed; give the result a name of "
+                             f"its own: retheme bake {text} --name NAME")  # fmt: skip
+        elif store.newest(name).hash != v.hash:
+            raise SystemExit(f"retheme: {v.ref.short} is not the newest version, and the result would become "
+                             "that; give it a name of its own with --name")  # fmt: skip
+        todo.append((v, choose.only(name, parts, v.parts) if parts is not None else list(v.parts)))
+    taken: set[Ref] = set()
+    for v, parts in todo:
+        try:
+            report = bake.bake(v, parts, args.name or "")
+        except bake.BakeError as error:
+            raise SystemExit(f"retheme: {error}") from None
+        if not report.version:
+            what = v.ref.short if len(parts) == len(v.parts) else f"{phrase(parts)} of {v.ref.short}"
+            print(f"{what} depends on no other theme: there is nothing to bake")
+            continue
+        taken |= set(report.taken)
+        print(f"Baked {v.ref.short} as {report.version.ref.short}. Now its own:")
+        for ref, its in report.taken.items():
+            print(f"  from {ref.short}: {phrase(its)}")
+        if report.shared:
+            print(f"Still shared, and kept as long as a theme uses them: {', '.join(report.shared)}")
+        if str(v.ref) in state.loaded().values() and not args.name:
+            print(f"The desktop still has {v.ref.short}; for the new version: retheme {v.name}")
+    store.tidy()
+    why = store.reasons(compare.always_refs(config.read()))
+    needed = {ref: why[ref] for ref in sorted(taken) if ref in why}
+    for ref, who in needed.items():
+        print(f"{ref.short} is still needed by {', '.join(who)}")
+    for line in _ways_out(needed.values()):
+        print(line)
+
+
 def cmd_clean(args: argparse.Namespace) -> None:
     from retheme import compare, migrate
 
-    idle = compare.unneeded(compare.always_refs(config.read()))
-    old = migrate.kept()
-    if not idle and not old.exists():
-        print("There is nothing to clean up")
+    always, steps = compare.always_refs(config.read()), state.undo_entries()
+    idle, old = compare.unneeded(always), migrate.kept()
+    without = compare.unneeded(always, undo=False) if steps else idle
+    more = f"{store.count(len(without) - len(idle), 'more version')} only needed by undo steps: retheme clean --undo"
+    if args.undo:
+        idle = without
+    if not idle and not old.exists() and not (args.undo and steps):
+        print("There is nothing to clean up" + (f", but {more}" if len(without) > len(idle) else ""))
         return
     size = 0
+    if args.undo and steps:
+        for number, folder in enumerate(steps, 1):
+            step = Layer.load(folder)
+            size += _size(folder)
+            print(f"  undo step {number}  {step.date[:16].replace('T', ' ')}  {step.title or 'no theme'}")
+        print("An undo step can be the only copy of a desktop you never saved. To keep one, go back to it "
+              "first (retheme undo) and save it.")  # fmt: skip
     for v in idle:
         weight = _size(v.folder) if v.folder else 0
         size += weight
@@ -259,16 +337,22 @@ def cmd_clean(args: argparse.Namespace) -> None:
     if old.exists():
         size += _size(old)
         print(f"  {old}: your snapshots as retheme 0.1 kept them")
-    print(f"Nothing needs these ({size / 1e6:.1f} MB).")
+    print(f"Nothing {'else ' if args.undo else ''}needs these ({size / 1e6:.1f} MB).")
     if not args.yes:
         if not sys.stdin.isatty():
             raise SystemExit("retheme: to delete them, add --yes")
         if input("Delete them? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Nothing was deleted")
             return
+    for folder in steps if args.undo else ():
+        shutil.rmtree(folder)
     store.remove([v.ref for v in idle])
+    store.tidy()
     shutil.rmtree(old, ignore_errors=True)
-    print(f"Deleted {store.count(len(idle), 'version')}")
+    print(f"Deleted {store.count(len(idle), 'version')}"
+          + (f" and {store.count(len(steps), 'undo step')}" if args.undo and steps else ""))  # fmt: skip
+    if len(without) > len(idle):
+        print(f"There are {more}")
 
 
 def _size(folder: Path) -> int:
@@ -319,24 +403,77 @@ def _is_target(text: str) -> bool:
 
 
 def cmd_install(args: argparse.Namespace) -> None:
+    everything, listing = getattr(args, "all", False), getattr(args, "list", False)
+    if args.sources and (everything or listing):
+        raise SystemExit(f"retheme: {'--all' if everything else '--list'} goes without names")
+    if everything and listing:
+        raise SystemExit("retheme: either --all or --list")
+    if args.load and not args.sources:
+        raise SystemExit("retheme: name what to install and load: retheme install --load NAME")
+    if getattr(args, "json", False) and not listing:
+        raise SystemExit("retheme: --json goes with --list")
+    if args.name is not None and len(args.sources) != 1:
+        raise SystemExit("retheme: --name is for a single theme")
+    name = _free_name(args.name) if args.name is not None else None
+    if not args.sources and not everything:
+        try:
+            _show().repository(source.index(config.read().repository), json_=args.json)
+        except source.SourceError as error:
+            raise SystemExit(f"retheme: {error}") from None
+        if not listing:
+            print("Nothing was installed. For some of them: retheme install NAME; for all: retheme install --all")
+            raise SystemExit(2)
+        return
+
     def work(fetcher) -> None:
-        if args.name is not None and len(args.sources) != 1:
-            raise SystemExit("retheme: --name is for a single theme")
-        name = _free_name(args.name) if args.name is not None else None
         for wanted in args.sources:
             fetcher.get(wanted, name)
-        for entry in () if args.sources else list(fetcher.index.values()):
+        for entry in list(fetcher.index.values()) if everything else ():
             fetcher.from_index(entry)
 
-    _fetch(args, work)
+    found = _fetch(args, work, load=args.load)
+    if args.load:
+        main(["load", *(_plain_name(ref) for ref in dict.fromkeys(found))])
+
+
+def _plain_name(ref: Ref) -> str:
+    """How to name this version when loading it."""
+    top = store.newest(ref.name)
+    return ref.name if top and top.hash == ref.hash else ref.short
 
 
 def cmd_update(args: argparse.Namespace) -> None:
+    if args.app and args.themes:
+        raise SystemExit("retheme: --app and --themes are one or the other; without them it is both")
+    if args.app and args.names:
+        raise SystemExit("retheme: --app goes without names")
+    failed = False
+    if not args.names and not args.themes:
+        from retheme import program
+
+        try:
+            now = program.update()
+            if now != __version__:
+                print(f"retheme {__version__} is now {now}. What is new: {program.notes(now)}")
+                if not args.app:  # new themes may need it
+                    raise SystemExit(program.go_on("update", "--themes", *(["--yes"] if args.yes else [])))
+            else:
+                print(f"Up to date: retheme {now}")
+        except (program.ProgramError, source.SourceError) as error:
+            print(f"retheme: {error}", file=sys.stderr)
+            failed = True
+    if not args.app:
+        _update_themes(args)
+    if failed:
+        raise SystemExit(1)
+
+
+def _update_themes(args: argparse.Namespace) -> None:
     def work(fetcher) -> None:
         names = args.names or [n for n in store.names() if (v := store.newest(n))
                                and source.is_address(v.origin)]  # fmt: skip
         if not names:
-            print("None of your themes came from the web. To get some: retheme install")
+            print("None of your themes came from the web. To get some: retheme install --list")
         fetcher.update(names)
 
     _fetch(args, work)
@@ -348,8 +485,8 @@ def _free_name(name: str) -> str:
     return name
 
 
-def _fetch(args: argparse.Namespace, work) -> None:
-    from retheme import state
+def _fetch(args: argparse.Namespace, work, load: bool = False) -> list[Ref]:
+    """Get themes, and return which. ``load``: they are to be loaded next."""
     from retheme.archive import ArchiveError
     from retheme.fetch import Fetcher
 
@@ -368,7 +505,7 @@ def _fetch(args: argparse.Namespace, work) -> None:
 
     _ensure_config()
     settings = config.read()
-    fetcher = Fetcher(settings, ask, lambda text: print(text, flush=True))
+    fetcher = Fetcher(settings, ask, lambda text: print(text, flush=True), single=load)
     failed = None
     try:
         work(fetcher)
@@ -383,7 +520,7 @@ def _fetch(args: argparse.Namespace, work) -> None:
             ("still missing", report.missing),
             ("came from its system's packages", report.elsewhere if report.missing else []),
         ))  # fmt: skip
-        if v and len(result.reports) == 1:
+        if v and len(result.reports) == 1 and not load:
             top = store.newest(v.name)
             print(f"Load it with: retheme {v.name}" if top and top.hash == v.hash else
                   f"A newer version is here already; for this one: retheme {v.ref.short}")  # fmt: skip
@@ -396,12 +533,13 @@ def _fetch(args: argparse.Namespace, work) -> None:
     store.tidy()
     for ref in {Ref.parse(r) for r in state.loaded().values()}:
         top = store.newest(ref.name)
-        if top and top.hash != ref.hash and any(r.name == ref.name for x in result.reports for r in x.main):
+        if not load and top and top.hash != ref.hash and any(r.name == ref.name for x in result.reports for r in x.main):
             print(f"The desktop still has {ref.short}; for the new version: retheme {ref.name}")
     if failed:
         raise SystemExit(f"retheme: {failed}")
     if result.refused:
         raise SystemExit(1)
+    return result.themes
 
 
 def _tell(first: str, lists) -> None:
@@ -427,12 +565,12 @@ ABOUT = {
     "save": "save the desktop as a theme, or as a new version of one",
     "undo": "go back to before the last load",
     "remove": "remove a theme, or one version of it, unless something needs it",
-    "clean": "delete old versions that nothing needs",
+    "bake": "make a theme independent of others, by giving it copies of what it takes from them",
+    "clean": "delete old versions that nothing needs, and undo steps if you want",
     "export": "write themes to a file, with the icons and fonts they use; install reads it",
-    "install": "get themes: by name from the default repository, from an address or from a file; all "
-               "default ones if none is named",
+    "install": "get themes: by name from the default repository, from an address or from a file",
     "import": "the same as install, to go with export",
-    "update": "get newer versions of the themes you installed",
+    "update": "get newer versions of retheme and of the themes you installed",
     "config": "check the configuration, and show what its rules do",
     "help": "explain parts, names, the configuration or a command",
 }  # fmt: skip
@@ -489,12 +627,17 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument("--force", action="store_true", help=argparse.SUPPRESS)  # until 0.1
     q = add("undo", cmd_undo)
     q.add_argument("--keep-shell", action="store_true", help=keep)
+    q = add("bake", cmd_bake)
+    q.add_argument("names", metavar=some, nargs="+", help=f"{parts}; only those are baked then, the others "
+                   "stay as they are")  # fmt: skip
+    q.add_argument("--name", help="make a theme of that name, instead of a new version")
     q = add("remove", cmd_remove)
     q.add_argument("names", metavar="NAME[@VERSION]", nargs="*", help=f"{one}; all versions if none "
                    "is named")  # fmt: skip
     q.add_argument("--builtin", action="store_true", help="all default themes")
     q.add_argument("--force", action="store_true", help="even if something needs them")
     q = add("clean", cmd_clean)
+    q.add_argument("--undo", action="store_true", help="delete all undo steps, too, and what only they needed")
     q.add_argument("-y", "--yes", action="store_true", help="do not ask")
     q = add("export", cmd_export)
     q.add_argument("names", metavar=some, nargs="+", help=parts)
@@ -504,10 +647,18 @@ def parser() -> argparse.ArgumentParser:
         q = add(name, cmd_install)
         q.add_argument("sources", metavar="NAME[@VERSION]|ADDRESS|FILE", nargs="*" if name == "install" else "+",
                        help="a default theme, or a pack: https://example.org/cool.zip, ./cool.tar.gz")  # fmt: skip
+        if name == "install":
+            q.add_argument("--all", action="store_true", help="all default themes")
+            q.add_argument("--list", action="store_true", help="only show the default themes there are")
+            q.add_argument("--json", action="store_true", help="the list as JSON, for scripts")
+        q.add_argument("--load", action="store_true", help="switch to it afterwards; several go on top of "
+                       "each other")  # fmt: skip
         q.add_argument("--name", help="call it something else")
         q.add_argument("-y", "--yes", action="store_true", help="do not ask, even if it has programs")
     q = add("update", cmd_update)
     q.add_argument("names", metavar="NAME", nargs="*", help="only these themes")
+    q.add_argument("--app", action="store_true", help="only retheme itself")
+    q.add_argument("--themes", action="store_true", help="only the themes")
     q.add_argument("-y", "--yes", action="store_true", help="do not ask, even if there are programs")
     add("config", cmd_config).add_argument("--default", action="store_true",
                                            help="print the file as it is written at first")  # fmt: skip

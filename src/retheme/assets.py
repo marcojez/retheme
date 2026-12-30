@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import subprocess
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
@@ -12,6 +14,11 @@ from retheme import paths
 from retheme.kconfig import KFile
 from retheme.parts import APPLETS
 from retheme.layers import Layer, image_file
+
+
+#: these come with Plasma, or everywhere
+USUAL = re.compile(r"(?i)breeze|org\.kde\.|hicolor$|default$|adwaita$|noto sans|hack$|"
+                   r"/usr/share/wallpapers/Next/?$")  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -35,6 +42,17 @@ def icon_folder(name: str) -> Path | None:
 
 def icon_theme(name: str) -> bool:
     return icon_folder(name) is not None
+
+
+def linked(top: Path) -> set[Path]:
+    """The icon themes next to this one that links in it lead to."""
+    around, own = os.path.realpath(top.parent) + "/", os.path.realpath(top)
+    found = set()
+    for folder, folders, files in os.walk(top):
+        for path in (f"{folder}/{n}" for n in (*folders, *files)):
+            if os.path.islink(path) and (real := os.path.realpath(path)).startswith(around):
+                found.add(top.parent / real.removeprefix(around).partition("/")[0])
+    return {p for p in found if os.path.realpath(p) != own}
 
 
 def _kvantum(name: str) -> Path | None:
@@ -79,6 +97,32 @@ def font_files() -> dict[str, list[Face]]:
         for family in families.split(","):
             found.setdefault(family.strip(), []).append(face)
     return found
+
+
+def families(files: Iterable[Path]) -> dict[Path, list[str]]:
+    """The families in these font files, which need not be installed."""
+    files = list(map(str, files))
+    try:
+        out = subprocess.run(["fc-scan", "--format", "%{file}\t%{family}\n", *files], capture_output=True,
+                             text=True, timeout=30) if files else None  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    found: dict[Path, list[str]] = {}
+    for line in out.stdout.splitlines() if out else ():
+        file, _, names = line.partition("\t")
+        found.setdefault(Path(file), []).extend(n.strip() for n in names.split(","))
+    return found
+
+
+def package(path: Path) -> str:
+    """The package a file or folder is from, on systems that can tell."""
+    try:
+        out = subprocess.run(["dpkg-query", "-S", str(path).rstrip("/")], capture_output=True,
+                             text=True, timeout=20)  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    name = out.stdout.partition(":")[0]
+    return name if out.returncode == 0 and "," not in name else ""
 
 
 def _faces(faces: list[Face], weights: set[int]) -> tuple[Path, ...]:
@@ -185,7 +229,7 @@ def needs(s: Layer, *, fonts: bool = True,
             yield Need("wallpaper", str(picture), (there,) if there else (), "look.wallpaper")
 
 
-def extras(s: Layer) -> Iterator[Need]:
+def extras(s: Layer, *, have: dict[str, list[Face]] | None = None) -> Iterator[Need]:
     """What makes it complete, but is not missed enough to refuse loading it: the icon themes
     that others fall back to, the terminal's colours and the less prominent fonts."""
     seen: set[str] = set()
@@ -214,4 +258,4 @@ def extras(s: Layer) -> Iterator[Need]:
         colours = paths.find_data(f"konsole/{scheme}.colorscheme") if scheme else None
         if colours:
             yield Need("Konsole colours", str(scheme), (colours,))
-    yield from (n for n in _fonts(fonts) if n.found)
+    yield from (n for n in _fonts(fonts, have) if n.found)

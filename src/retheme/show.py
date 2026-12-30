@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 
 from rich.console import Console
@@ -195,7 +195,7 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
             "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
             "date": v.date, "parts": {
                 p: {"value": words(whole, p), "from": c.pointer or None,
-                    "uses": [u for u in c.uses if u != str(v.ref)]}
+                    "uses": [u for u in c.uses if u != str(v.ref)], "baked": v.baked.get(p)}
                 for p, c in whole.parts.items()},
             "left_out": left_out, "problems": [vars(t) for t in trouble],
         })  # fmt: skip
@@ -225,6 +225,8 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
         text = Text(words(whole, name))
         if content.pointer:
             text.append(f"   from {Ref.parse(content.pointer).short}", "cyan")
+        elif name in v.baked:
+            text.append(f"   baked from {Ref.parse(v.baked[name]).short}", "dim")
         elif others := [Ref.parse(u).short for u in content.uses if u != str(v.ref)]:
             text.append(f"   with files of {', '.join(others)}", "cyan")
         for t in trouble:
@@ -250,11 +252,7 @@ def themes(*, json_: bool) -> None:
     rows: list[tuple[str, Layer, int]] = []
     known, here = source.known(), {n: store.versions(n) for n in store.names()}
     for name, about in known.items():
-        found = here.get(name)
-        if not found:
-            v = Layer(name, origin=source.standard(name), title=about.title)
-            rows.append((f"{about.group} themes", v, 0))
-        elif source.is_default(found[0].origin):
+        if (found := here.get(name)) and source.is_default(found[0].origin):
             rows.append((f"{about.group} themes", found[0], len(found)))
     listed = {v.name for _, v, _ in rows}
     for name, found in here.items():
@@ -263,8 +261,7 @@ def themes(*, json_: bool) -> None:
             heading = ("Default themes" if source.is_default(origin) else "Saved by you"
                        if origin == source.SNAPSHOT else f"Installed {source.words(origin)}")  # fmt: skip
             rows.append((heading, found[0], len(found)))
-    wrong = {v.name: [t for t in _quick(v, have) if t.kind != "note"] if n else []
-             for _, v, n in rows}  # fmt: skip
+    wrong = {v.name: [t for t in _quick(v, have) if t.kind != "note"] for _, v, _ in rows}
     if json_:
         as_json([{
             "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
@@ -274,14 +271,13 @@ def themes(*, json_: bool) -> None:
         return
     out = console()
     if not here:
-        out.print("There are no themes here yet. To get the default ones: retheme install")
+        out.print("There are no themes here yet. To see what there is: retheme install --list")
     for heading in dict.fromkeys(h for h, _, _ in rows):
         out.print(f"[bold]{escape(heading)}[/]")
         table = Table.grid(padding=(0, 2, 0, 0))
         for _, v, number in (r for r in rows if r[0] == heading):
             mark = "*" if v.name == state.current() else "+" if v.name in used else " "
-            note = Text("not installed" if not number else
-                        _count(number, "version") if number > 1 else "", "dim")  # fmt: skip
+            note = Text(_count(number, "version") if number > 1 else "", "dim")
             if wrong[v.name]:
                 kind = min(wrong[v.name], key=lambda t: list(SIGNS).index(t.kind)).kind
                 note = Text(f"{SIGNS[kind][0]} {_sum(wrong[v.name])}", SIGNS[kind][1])
@@ -295,6 +291,31 @@ def themes(*, json_: bool) -> None:
     if used:
         others = " · + parts of these are, too" if len(used) > 1 else ""
         out.print(f"[dim]* in use{others} · more: retheme status, retheme show NAME[/]")
+
+
+def repository(entries: Mapping[str, source.Entry], *, json_: bool) -> None:
+    """The themes there are to install."""
+    rows = []
+    for name, entry in entries.items():
+        have, pack = [v.hash for v in store.versions(name)], entry.packs[0]
+        note = "" if not have else "installed" if pack.version in have else "newer than yours"
+        rows.append((entry, pack, note))
+    if json_:
+        as_json([{"name": e.name, "title": e.title, "group": e.group, "version": p.version, "size": p.size,
+                  "installed": note == "installed", "update": note == "newer than yours"}
+                 for e, p, note in rows])  # fmt: skip
+        return
+    out = console()
+    for group in dict.fromkeys(e.group for e, _, _ in rows):
+        out.print(f"[bold]{escape(f'{group} themes'.strip())}[/]")
+        table = Table.grid(padding=(0, 2, 0, 0))
+        for column in ({}, {}, {"justify": "right"}, {}):
+            table.add_column(**column)
+        for e, p, note in (r for r in rows if r[0].group == group):
+            table.add_row(Text(f"  {e.name}", "bold"), Text(e.title), Text(f"{p.size / 1e6:.1f} MB", "dim"),
+                          Text(note, "yellow" if note.startswith("newer") else "green"))  # fmt: skip
+        out.print(table)
+    out.print(f"[dim]{_count(len(rows), 'theme')}, {sum(p.size for _, p, _ in rows) / 1e6:.0f} MB[/]")
 
 
 def _quick(v: Layer, have: dict) -> list[Trouble]:

@@ -103,6 +103,12 @@ def _open(address: str):
         raise SourceError(f"{address}: {getattr(error, 'reason', error)}") from None
 
 
+def leads_to(address: str) -> str:
+    """Where an address redirects to in the end."""
+    with _open(address) as reply:
+        return reply.url
+
+
 def download(address: str, target: Path, sha256: str | None = None) -> int:
     """Fetch a pack to ``target`` and return its size. Nothing is left there if it fails."""
     done, check = 0, hashlib.sha256()

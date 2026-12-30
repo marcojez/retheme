@@ -7,7 +7,7 @@ loaded, is in [layers.md](layers.md).
 
 - retheme comes **without themes**. They are in **packs**: files with one theme or several, and the icons
   and fonts these use.
-- `retheme install` gets packs by name, from an address or from a file. It never loads a theme.
+- `retheme install` gets packs by name, from an address or from a file. It loads a theme only with `--load`.
 - Plain names mean the packs of [retheme-default-themes](https://github.com/marcojez/retheme-default-themes).
 - Every theme knows its **origin**: where it was installed from, or `snapshot` if you saved it.
 - Themes you installed are read-only. Save your changes under a name of your own.
@@ -16,16 +16,24 @@ loaded, is in [layers.md](layers.md).
 
 | Command | Does |
 |---|---|
-| `retheme install` | gets all default themes that are missing or have a newer version |
+| `retheme install` | only shows the default themes there are, and that a name is missing |
+| `retheme install --list` | shows them, with sizes and what is new; `--json` for scripts |
+| `retheme install --all` | gets all that are missing or have a newer version |
 | `retheme install macintosh` | that one; `macintosh@4c35` gets a certain version |
 | `retheme install https://example.org/cool.zip` | all themes in that pack |
 | `retheme install ./cool.tar.gz` | the same from a file |
-| `retheme update` | looks for newer versions of the themes you have, where each came from |
+| `retheme install --load A B` | gets them, and loads them on top of each other like `retheme A B` |
+| `retheme update` | gets a newer retheme, then newer versions of the themes you have, where each came from |
+| `retheme update --app`, `--themes` | only one of the two |
+| `retheme update macintosh` | only that theme |
 
 - `import` is another name for `install`, as the counterpart of `export`.
 - Only `install` and `update` use the network, and only when you run them.
 - What is here already is not downloaded again, nor replaced. Icons and fonts that the system has are not
   added.
+- `--load` does not go with `--all`, nor with a pack of several themes, as it is not clear which to load.
+- retheme updates itself only if pipx installed it from the address in the README, and asks pipx to do it. A
+  copy that runs from a folder is never touched. The new program then updates the themes, as they may need it.
 - `--name` gives a theme another name if there is one called the same from somewhere else.
 
 ## Origins
@@ -98,7 +106,8 @@ assets/data/icons/…     icons, pointers and fonts, by portable name
   hold a pack, unpacked.
 - `retheme export a b --file pack.tar.gz` makes one. Links in icon themes are kept; many programs that make
   `.zip` files drop them, so `.tar.gz` is better for icons.
-- Icons and fonts a pack brought are noted, and removed with the last theme that brought them.
+- Icons and fonts a pack brought are noted, and removed when no theme, no undo step and not the desktop itself
+  uses them any more.
 
 ## The default repository
 
@@ -113,7 +122,7 @@ GitHub makes `latest` point to the newest release. Its archives of tags (`archiv
 the whole repository in them, not one theme.
 
 `index.json` lists for each theme its title, version, size and SHA-256, and where its older versions are.
-`retheme install` reads it to know what is new, `list` to show what there is. The setting `repository` in
+`retheme install` reads it to know what is new, and to show what there is. The setting `repository` in
 the configuration names another place with an `index.json`.
 
 - Releases are named by date. A theme that did not change has the same file in the next one.
@@ -125,6 +134,7 @@ the configuration names another place with an `index.json`.
 
 - Installed themes stay as they are, with the same hashes. Their origin becomes the default repository, so
   `retheme update` finds newer versions.
-- `retheme install` works as before, but downloads instead of drawing. retheme no longer needs Pillow.
+- `retheme install` downloads instead of drawing; since 0.4, all of them come with `--all`. retheme no longer needs
+  Pillow.
 - Rules with `origin = "builtin"` and files exported by 0.1 and 0.2 keep working.
 - `retheme remove --builtin` removes the default themes.
