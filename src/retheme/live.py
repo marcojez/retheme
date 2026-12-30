@@ -169,13 +169,22 @@ class Terminal:
         return self.profile() == name
 
 
-def editors() -> bool:
-    """Whether Kate or KWrite is open."""
+def _open(*names: str) -> bool:
+    """Whether one of these programs is, of which each window may be a process with a name of its own."""
     try:
-        names = _busctl("list", "--no-legend", "--acquired")
+        found = _busctl("list", "--no-legend", "--acquired")
     except BusError:
         return False
-    return any(line.startswith(("org.kde.kate-", "org.kde.kwrite-")) for line in names.splitlines())
+    return any(line.startswith(names) for line in found.splitlines())
+
+
+def editors() -> bool:
+    """Whether Kate or KWrite is open."""
+    return _open("org.kde.kate-", "org.kde.kwrite-")
+
+
+def dolphin() -> bool:
+    return _open("org.kde.dolphin-")
 
 
 def terminals() -> list[Terminal]:

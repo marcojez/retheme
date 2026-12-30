@@ -2,7 +2,7 @@
 
 import pytest
 
-from retheme import cli, config, store, switch, zoom
+from retheme import cli, config, live, store, switch, zoom
 from retheme.kconfig import KFile
 from retheme.layers import Content, Layer
 
@@ -103,6 +103,20 @@ def test_a_theme_with_all_of_dolphin_keeps_its_own(desktop):
     cli.main(["small"])
     cli.main(["all-of-it"])
     assert zoom.chosen()["IconsMode", "PreviewSize"] == "96"
+
+
+def test_an_open_dolphin_is_mentioned(desktop, capsys, monkeypatch):
+    """It would save a size chosen in its window after the theme was loaded."""
+    listed = ["org.kde.dolphin-4711 4711 dolphin", "org.kde.kate-4712 4712 kate"]
+    monkeypatch.setattr(live, "_busctl", lambda *args: "\n".join(listed) if args[0] == "list" else '{"data": [false]}')
+    assert live.dolphin() and live.editors()
+    cli.main(["small"])
+    assert "Dolphin is open" in capsys.readouterr().out
+    cli.main(["plain"])  # says nothing about sizes
+    assert "Dolphin is open" not in capsys.readouterr().out
+    del listed[0]
+    cli.main(["small"])
+    assert "Dolphin is open" not in capsys.readouterr().out
 
 
 def test_only_true_and_false(home):

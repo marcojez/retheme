@@ -69,7 +69,8 @@ Only the ends of the tree have content; the others are names for a group.
   shows is that of the theme `look.colors` came from. Dolphin's settings there are its as well: this is
   how a theme says how large icons are. What the user has chosen in Dolphin itself would win, so it goes when
   a theme with icons and sizes is loaded; undo steps keep it, and `save` makes it the theme's
-  (`zoom.py`; not with `reset_zoom = false`). The rest of `dolphinrc` is not touched.
+  (`zoom.py`; not with `reset_zoom = false`). The rest of `dolphinrc` is not touched. A size changed in a window
+  that is still open is saved when it closes, after the theme was loaded: retheme says so if Dolphin is open.
 - A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
   loading one never creates a program's settings.
 

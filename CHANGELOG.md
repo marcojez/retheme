@@ -10,6 +10,7 @@ What is new for people who use retheme, newest first. How versions are numbered 
 - Loading a theme now also undoes the size of icons you chose in Dolphin (with the zoom slider, or for the list of
   places), if the theme has icons and says how large they are. Otherwise your size would win, and the icons
   would not fit the theme's letters. retheme tells you when it does that, and `retheme undo` brings your size back.
+  Close Dolphin before: it saves a size you just changed only when its window closes.
 - `retheme save` makes your size part of the theme you save, so that it comes back with it.
 - To keep your size whatever the theme, for example because you need large icons: `reset_zoom = false` in
   `~/.config/retheme/config.toml`, above the first `[[…]]`.

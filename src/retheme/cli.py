@@ -133,6 +133,10 @@ def cmd_load(args: argparse.Namespace) -> None:
     if any(c.part == zoom.OWNER and c.new is None for c in result.changes) and zoom.resets(s):
         print("Dolphin has the theme's size of icons now, not the one you chose there. To keep yours: "
               f"retheme undo, then reset_zoom = false in {config.file()}")  # fmt: skip
+    if zoom.resets(s) and live.dolphin():
+        # it saves a size chosen in a window only when that is closed
+        print("Dolphin is open: close it to see the theme's size of icons. If you changed the size in that "
+              "window, load the theme again afterwards.")  # fmt: skip
     print(f"Loaded {s.title} ({len(result.changes)} settings changed). Back: retheme undo")
 
 
