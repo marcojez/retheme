@@ -3,6 +3,16 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.5.1
+
+**Fixed**
+
+- `save` could miss changes to panels, such as their height and position, if Plasma had not written them down yet. That
+  takes it up to ten seconds, or until you leave its edit mode. `save` now has it done at once, and leaves the edit mode
+  for that. `status` and `diff` see new sizes at once, too.
+- After saving a changed panel, `save` said that the panel was from the theme before. It was saved as changed, and only
+  uses files of that theme; now it says so.
+
 ## 0.5.0
 
 **Exports are complete.** A file made with `retheme export` now has everything the theme uses, so it works on another

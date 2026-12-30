@@ -1,9 +1,11 @@
 """Desktops, panels and menus, which share Plasma's layout file."""
 
+import re
+
 import pytest
 
 import packs
-from retheme import cli, layout, paths, store, switch
+from retheme import cli, layout, live, paths, store, switch
 from retheme.kconfig import KFile
 from retheme.layers import Content, Layer
 from retheme.parts import APPLETS
@@ -223,6 +225,72 @@ def test_menus_and_a_saved_layout(desktop, capsys):
     assert layout.menus(now()) == layout.WINDOW and len(layout.panels(now())) == 2
     cli.main(["mine"])
     assert same(desktop)
+
+
+# ------------------------------------------------------------------ what only Plasma knows
+
+
+@pytest.fixture
+def plasma(desktop, monkeypatch):
+    """A Plasma that has not written down yet how high a panel is now. Returns what it was asked."""
+    asked = []
+
+    def busctl(*args):
+        if "editMode" in args:
+            asked.append("finish")
+        elif "ConfigFile" in args[-1]:
+            asked.append("sizes")
+            file = desktop / layout.VIEWS
+            file.write_text(file.read_text().replace("thickness=26", "thickness=60"))
+        return ""
+
+    monkeypatch.setattr(live, "running", lambda name: name == live.PLASMA[0])
+    monkeypatch.setattr(live, "wallpapers", list)
+    monkeypatch.setattr(live, "_busctl", busctl)
+    return asked
+
+
+def test_saving_has_plasma_write_the_panels_first(desktop, plasma):
+    cli.main(["save", "mine"])
+    assert plasma == ["finish", "sizes"], "its edit mode has more that is not written"
+    sizes = store.newest("mine").parts["panels"].settings[layout.VIEWS]
+    assert sizes["PlasmaViews][Panel 5][Defaults"] == {"thickness": "60"}
+
+
+def test_the_edit_mode_stays_if_the_panels_do_not_matter(desktop, plasma, capsys):
+    cli.main(["save", "mine:look"])
+    assert plasma == ["sizes"]
+    cli.main(["save", "all"])
+    plasma.clear()
+    for args in (["status"], ["diff", "all"], ["all", "--dry-run"]):
+        cli.main(args)
+    assert plasma == ["sizes"] * 3, "looking changes nothing"
+
+
+def test_plasma_may_not_answer(desktop, plasma, monkeypatch):
+    def broken(*args):
+        raise live.BusError("no")
+
+    monkeypatch.setattr(live, "_busctl", broken)
+    cli.main(["save", "mine"])
+    assert "panels" in store.newest("mine").parts
+    monkeypatch.setattr(live, "running", lambda name: False)
+    monkeypatch.setattr(live, "_busctl", lambda *args: pytest.fail("nobody to ask"))
+    live.write_layout(finish=True)
+
+
+def test_saving_tells_what_only_uses_files_of_a_theme(desktop, capsys):
+    """Changed panels are not from the theme, though their Start button has its picture."""
+    packs.install("win95")
+    cli.main(["win95", "--force"])
+    file = desktop / layout.VIEWS
+    file.write_text(re.sub(r"thickness=\d+", "thickness=77", file.read_text()))
+    capsys.readouterr()
+    cli.main(["save", "mine"])
+    ref = store.newest("win95").ref
+    said = [line.split(f" {ref.short}: ") for line in capsys.readouterr().out.splitlines()[1:]]
+    assert [line[0] for line in said] == ["  from", "  uses files of"]
+    assert "panels" not in said[0][1] and "menubar" in said[0][1] and "panels" in said[1][1]
 
 
 # ------------------------------------------------------------------ numbers

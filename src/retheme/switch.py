@@ -172,6 +172,8 @@ def _by_kate(change: Change, layer: Layer) -> bool:
 def save(name: str, parts: Iterable[str]) -> tuple[Layer, bool]:
     """Keep these parts of the desktop as a theme: what is still as another theme left it by
     pointing there. Returns it, and whether that made a new version."""
+    parts = tuple(parts)
+    live.write_layout(finish=any(p in LAYOUT for p in parts))
     s = take(name, parts)
     if not s.parts:
         raise SwitchError("there is nothing to save")
@@ -200,6 +202,7 @@ def load(
     warnings = list(dict.fromkeys(t.text for t in trouble))
     reread = any(n.startswith("data/konsole/") for n in store.provide(s))
     plasma = live.running(live.PLASMA[0])
+    live.write_layout(finish=any(p in s.parts for p in LAYOUT))
     # asked for now: a new panel layout brings its own wallpaper along
     present = live.wallpapers() if plasma else []
     changes, _ = plan(s)

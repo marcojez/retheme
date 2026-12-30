@@ -8,7 +8,7 @@ import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from retheme import __version__, choose, config, paths, source, state, store
+from retheme import __version__, choose, config, live, paths, source, state, store
 from retheme.layers import Layer, Ref, plan, plan_files, plan_menu
 from retheme.live import BusError
 from retheme.parts import SAVED, expand, phrase
@@ -148,6 +148,7 @@ def _ensure_config() -> None:
 
 
 def _dry_run(s: Layer, chosen: list[choose.Chosen]) -> None:
+    live.write_layout()
     changes, files = plan(s)[0] + plan_menu(s), plan_files(s)
     for c in changes:
         print(f"{c.file} [{c.group}] {c.key}: {c.old or '-'} -> {c.new or '-'}")
@@ -209,7 +210,11 @@ def cmd_save(args: argparse.Namespace) -> None:
         return
     print(f"Saved the desktop as {s.ref.short}: {phrase(s.parts)}")
     for ref, taken in store.links(s).items():
-        print(f"  from {ref.short}: {phrase(taken)}")
+        same = [p for p in taken if s.parts[p].pointer]
+        if same:
+            print(f"  from {ref.short}: {phrase(same)}")
+        if own := [p for p in taken if p not in same]:
+            print(f"  uses files of {ref.short}: {phrase(own)}")
 
 
 # ------------------------------------------------------------------ removing

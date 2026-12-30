@@ -47,6 +47,9 @@ the present one, if only panels were asked for) is set again afterwards. Four pa
 are put together first (`layers._planned`): panels, menus, desktop, and the user's own settings of
 widgets. Plasma adds to it by itself, which does not count as a change (`switch._by_itself`).
 
+**Panels**: Plasma writes their sizes up to ten seconds after a change, and new widgets as well while its edit mode is
+on. Before retheme reads them, `live.write_layout` has them written.
+
 **Shortcuts**: KWin holds them in memory and would overwrite an edited file. It is asked to
 change them instead, all freed first so that two actions can swap keys, and writes the file
 itself. Only actions KWin does not know are written directly, for the next login.
