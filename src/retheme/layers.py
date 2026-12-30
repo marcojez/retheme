@@ -18,15 +18,16 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import jsonc, layout, paths, personal, shortcuts, source
+from retheme import jsonc, layout, paths, personal, shortcuts, source, zoom
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
-    APPLETS, BAR, DEFAULTS, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
+    APPLETS, BAR, DEFAULTS, DOLPHIN, LAYOUT, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of, within,
 )  # fmt: skip
 
 FORMAT = 2
 FILE = "theme.json"
 OLD_FILE = "snapshot.json"
+STEP = "undo"  # what the undo steps are called, which no theme is
 
 
 class Ref(NamedTuple):
@@ -78,6 +79,8 @@ class Content:
     theme: str = ""
     source: Mapping[str, Path] | None = None
     folder: Path | None = None
+    #: settings files of this part that it says nothing about: they stay as they are
+    silent: tuple[str, ...] = ()
 
     def stored(self) -> dict[str, object]:
         if self.pointer:
@@ -124,8 +127,17 @@ class Layer:
 
     def body(self) -> dict[str, object]:
         """What makes a version: all but names and dates. The same on every computer."""
-        data = {"parts": {k: c.stored() for k, c in self.parts.items()}, "assets": self.assets}
+        parts = {k: c.stored() for k, c in self.parts.items()}
+        if self.name != STEP:
+            parts = zoom.together(parts, self.parts[DOLPHIN].silent if DOLPHIN in parts else ())
+        data = {"parts": parts, "assets": self.assets}
+        if self._lack():
+            data["lacks"] = [DOLPHIN]
         return paths.portable(data, self.hash if self.assets else "")
+
+    def _lack(self) -> dict | None:
+        """See :func:`retheme.zoom.lacks`."""
+        return None if DOLPHIN in self.parts else zoom.lacks({k: c.stored() for k, c in self.parts.items()})
 
     def digest(self) -> str:
         text = json.dumps(self.body(), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -138,6 +150,8 @@ class Layer:
         }  # fmt: skip
         if self.baked:
             data["baked"] = self.baked
+        if self._lack() is not None:
+            data["lacks"] = [DOLPHIN]
         return json.dumps(data, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
 
     @classmethod
@@ -149,9 +163,12 @@ class Layer:
             raise ValueError(f"unknown theme format {d.get('format')!r}")
         version = folder.name if folder and re.fullmatch("[0-9a-f]{64}", folder.name) else ""
         ref, assets = str(Ref(d["name"], version)), d.get("assets", {})
-        parts = paths.local(d["parts"], version if assets else "")
+        stored, silent = zoom.apart(paths.local(d["parts"], version if assets else ""))
+        parts = {p: Content.read(stored[p], ref, folder) for p in PARTS if p in stored and p not in d.get("lacks", ())}
+        if DOLPHIN in parts:
+            parts[DOLPHIN].silent = silent
         return cls(
-            d["name"], {p: Content.read(parts[p], ref, folder) for p in PARTS if p in parts},
+            d["name"], parts,
             source.modern(d["origin"], d["name"]), d["title"], d["date"], folder, d.get("family", ""), assets, version,
             {str(p): str(ref) for p, ref in d.get("baked", {}).items()},
         )  # fmt: skip
@@ -268,8 +285,8 @@ def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
                 parts[name] = Content()
     for settings in d["parts"].values():
         for name, content in sort(settings).items():
-            if name in parts:
-                parts[name].settings = content.settings
+            if name in parts or name == DOLPHIN:  # (that was in "apps")
+                parts.setdefault(name, Content()).settings = content.settings
             elif not d["complete"]:
                 parts[name] = content
     for old, names in d.get("files", {}).items():
@@ -279,6 +296,8 @@ def _from_snapshot(d: Mapping, folder: Path | None) -> Layer:
     for name in UNKNOWN_THEN:
         if name in parts and not parts[name].settings:
             del parts[name]
+    if DOLPHIN in parts and not parts[DOLPHIN].settings and "apps.dolphin" not in parts:
+        parts[DOLPHIN].silent = (zoom.FILE,)
     if "panels" in parts:
         _take_out_personal(parts)
     if d["wallpapers"]:
@@ -565,7 +584,8 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
     files: dict[str, list[str]] = {}
     for part, own in target.parts.items():
         for file in dict.fromkeys((*own.settings, *PARTS[part].files)):
-            files.setdefault(file, []).append(part)
+            if file not in own.silent:
+                files.setdefault(file, []).append(part)
     if any(p in target.parts for p in LAYOUT):
         for file, groups in zip((APPLETS, layout.VIEWS), _planned(target), strict=True):
             files.pop(file, None)

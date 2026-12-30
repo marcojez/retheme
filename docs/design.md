@@ -12,7 +12,7 @@ What a theme is, and the rules, are in [layers.md](layers.md). In the code:
 | `choose.py`, `config.py` | which parts of which themes, from the command line and the configuration |
 | `switch.py`, `live.py` | writes it, and tells the running desktop |
 | `layout.py`, `personal.py`, `favourites.py` | inside the panel layout: panels, menus, pinned programs, the menu's favourites |
-| `zoom.py` | the size of icons in Dolphin: the user's makes way for the theme's |
+| `zoom.py` | the size of icons in Dolphin: how that part is stored, and read from themes from before it was one |
 | `kconfig.py`, `jsonc.py` | edit KDE's and VS Code's settings files |
 | `assets.py`, `archive.py` | what a theme needs; packing and unpacking it |
 | `source.py`, `fetch.py` | origins, the index of the repository, downloads; `install` and `update` |

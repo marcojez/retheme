@@ -29,11 +29,13 @@ from types import MappingProxyType
 from retheme import assets, bake, paths, source, store
 from retheme.choose import NAME
 from retheme.layers import OLD_FILE, Content, Layer, Ref, stored
-from retheme.parts import SAVED, expand
+from retheme.parts import DOLPHIN, SAVED, expand
 
 FORMAT = 3
 #: for packs with something in a place that retheme 0.4 does not know
 NEWER = 4
+#: for packs with a theme that has a part retheme 0.6 does not know (it would call them damaged)
+PARTED = 5
 #: for a single theme, as retheme 0.2 can read that
 SINGLE = 2
 SUFFIX = ".retheme"
@@ -126,7 +128,10 @@ def write(file: Path, main: Sequence[Layer], contents: Mapping[str, Path], elsew
     files to put into or next to these."""
     needed = _along(main)
     about: dict[str, object] = {"format": FORMAT, "main": [str(v.ref) for v in main]}
-    if any(map(_NEW_PLACES.match, contents)):
+    bodies = [v.body() for v in (*main, *map(store.get, needed)) if v]
+    if any(DOLPHIN in body["parts"] or "lacks" in body for body in bodies):
+        about["format"] = PARTED
+    elif any(map(_NEW_PLACES.match, contents)):
         about["format"] = NEWER
     elif len(main) == 1:
         about = {"format": SINGLE, "name": main[0].name, "version": main[0].hash}
@@ -552,7 +557,7 @@ def _about(file: Path, called: str) -> dict:
     try:
         about = json.loads(file.read_text(encoding="utf-8"))
         number = about["format"]
-        if number not in (1, SINGLE, FORMAT, NEWER):
+        if number not in (1, SINGLE, FORMAT, NEWER, PARTED):
             raise ArchiveError(f"{called} needs a newer retheme")
         if number == SINGLE:
             about["main"] = [f"{about['name']}@{about['version']}"]

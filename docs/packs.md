@@ -96,7 +96,7 @@ assets/data/icons/…     icons, pointers and fonts, by portable name
 
 | Field | |
 |---|---|
-| `format` | 3; packs with one theme are written as 2, which 0.2 can read, and those with additions for KWin or wallpaper plugins as 4, which needs 0.5 |
+| `format` | 3; packs with one theme are written as 2, which 0.2 can read, those with additions for KWin or wallpaper plugins as 4, which needs 0.5, and those with a theme that has the part `look.apps.dolphin` stored on its own, or says that it lacks it, as 5, which needs 0.7 |
 | `main` | the themes to install, as `NAME@HASH` |
 | `themes` | versions that come along because those depend on them |
 | `assets` | what to add to the home folder |

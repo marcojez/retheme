@@ -72,13 +72,17 @@ _DECORATION = "org.kde.kdecoration2"
 #: make them files. (Kate finds its colours by itself when it is started for the first time.)
 MAYBE = ("look.apps.kate", "look.apps.vscode")
 
+#: How large Dolphin shows icons. Themes from before 0.7 have this in other parts (see :mod:`retheme.zoom`).
+DOLPHIN = "look.apps.dolphin"
+_SIZES = ("IconSize", "PreviewSize")
+
 #: names for several parts
 GROUPS = {
     "look": "everything you see: colours, shapes, letters and pictures",
     "look.titlebars": "windows' title bars",
     "look.pointer": "the mouse pointer",
     "look.fonts": "letters",
-    "look.apps": "colours and fonts inside programs",
+    "look.apps": "colours, fonts and sizes inside programs",
     "launchers": "the programs you pinned; only saved if you ask for them",
     "windows": "how windows behave",
     "shortcuts": "global keyboard shortcuts",
@@ -137,6 +141,10 @@ _ALL = (
     )),
     Part("look.switcher", "how Alt+Tab shows the windows", (
         Rule("kwinrc", "TabBox", ("LayoutName",)),
+    )),
+    Part(DOLPHIN, "how large icons are in the file manager", (
+        *(Rule("dolphinrc", view, _SIZES) for view in ("IconsMode", "CompactMode", "DetailsMode")),
+        Rule("dolphinrc", "PlacesPanel", ("IconSize",)),
     )),
     Part("look.apps.konsole", "the terminal's profile, with its colours and font", (
         Rule("konsolerc", "Desktop Entry", ("DefaultProfile",)),

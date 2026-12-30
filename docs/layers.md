@@ -51,6 +51,7 @@ Only the ends of the tree have content; the others are names for a group.
 | `look.switcher` | how Alt+Tab looks |
 | `look.breeze`, `look.gtk`, `look.daynight` | options of Breeze; GTK programs; changing between light and dark |
 | `look.apps.konsole`, `.kate`, `.vscode` | colours and fonts inside programs |
+| `look.apps.dolphin` | how large icons are in Dolphin's views and its list of places |
 | `menubar` | at the top of the screen, or in each window |
 | `panels` | which panels, where, with which widgets: one part, as its entries refer to each other |
 | `desktop` | the widgets on the desktop, its icons and mouse actions |
@@ -66,11 +67,16 @@ Only the ends of the tree have content; the others are names for a group.
 - What should survive a change of theme needs a part of its own. That is why the pointer's size,
   which the default themes leave alone, is not in the same part as its theme.
 - Values in `kdedefaults` belong to the part they are the default for. The Global Theme that Plasma
-  shows is that of the theme `look.colors` came from. Dolphin's settings there are its as well: this is
-  how a theme says how large icons are. What the user has chosen in Dolphin itself would win, so it goes when
-  a theme with icons and sizes is loaded; undo steps keep it, and `save` makes it the theme's
-  (`zoom.py`; not with `reset_zoom = false`). The rest of `dolphinrc` is not touched. A size changed in a window
-  that is still open is saved when it closes, after the theme was loaded: retheme says so if Dolphin is open.
+  shows is that of the theme `look.colors` came from.
+- `look.apps.dolphin` has both the sizes in `kdedefaults`, which is how the default themes say how large icons
+  are, and those the user chose in Dolphin, which win over them. So loading it takes the user's away, as with any
+  other part, and undoing brings them back. A size changed in a window that is still open is saved when it
+  closes, after the theme was loaded: retheme says so if Dolphin is open.
+- That part is new in 0.7. Before, `look.colors` and `apps.dolphin` had its settings, and themes are still stored
+  that way where that means the same (`zoom.py`): the default themes and their hashes did not change, and older
+  versions of retheme can load them. A whole look from before 0.7 without any size has the part, but is
+  *silent*: the last theme's size goes, the user's own stays. A new theme with colours but without that part has
+  `"lacks": ["look.apps.dolphin"]`, or it would be taken for one from before.
 - A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
   loading one never creates a program's settings.
 
@@ -122,9 +128,6 @@ always = ["topmenu"]
 
 # paths for the part "extra" (0.1's file extra-paths is still read)
 extra = ["~/.config/starship.toml"]
-
-# whether a theme's size of icons in Dolphin replaces the one chosen there (yes, unless it says false)
-reset_zoom = false
 
 # which parts a plain "retheme NAME" loads; without a rule, all of them
 [[load]]

@@ -15,10 +15,10 @@ from retheme import config, favourites, live, paths, personal, shortcuts, state,
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
-    Change, Content, Layer, Ref, Wallpaper, capture, image_file, personal_values, plan,
+    STEP, Change, Content, Layer, Ref, Wallpaper, capture, image_file, personal_values, plan,
     plan_bar, plan_files, plan_menu,
 )  # fmt: skip
-from retheme.parts import APPLETS, BAR, LAYOUT, PARTS, within
+from retheme.parts import APPLETS, BAR, DOLPHIN, LAYOUT, PARTS, within
 from retheme.state import current, loaded, set_loaded, undo_entries, undo_folder
 
 __all__ = ["current", "load", "loaded", "save", "set_loaded", "take", "undo", "undo_entries"]
@@ -65,7 +65,7 @@ def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
     parts = set(target.parts)
     if parts & {"panels", BAR}:  # one is in the other
         parts |= {"panels", BAR}
-    s = take("undo", parts, wallpapers=wallpapers)
+    s = take(STEP, parts, wallpapers=wallpapers)
     store.note_uses(s)
     for part, content in target.parts.items():
         if part not in s.parts and part != "look.wallpaper":
@@ -83,8 +83,6 @@ def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
     folder = undo_folder() / f"{time.time_ns():020d}"
     s.save(folder)
     state.write(folder, loaded())
-    if zoom.resets(target):
-        zoom.note(folder)
     for old in undo_entries()[KEEP_UNDO:]:
         shutil.rmtree(old)
 
@@ -93,9 +91,13 @@ def undo(*, restart: bool = True) -> tuple[Layer, Result]:
     entries = undo_entries()
     if not entries:
         raise SwitchError("nothing to undo")
-    s, trouble = store.follow(Layer.load(entries[0]))
+    step = Layer.load(entries[0])
+    if older := zoom.noted(entries[0]):
+        sizes, step.parts[DOLPHIN].silent = older
+        if sizes:
+            step.parts[DOLPHIN].settings[zoom.FILE] = sizes
+    s, trouble = store.follow(step)
     result = load(s, backup=False, force=True, restart=restart, trouble=trouble)
-    zoom.restore(entries[0])
     before = state.read(entries[0])
     # (the wallpaper is not in ``s`` if Plasma was not there to ask)
     set_loaded({p: before.get(p) for p in (*s.parts, "look.wallpaper")})
@@ -141,6 +143,8 @@ def _by_itself(change: Change, follows: bool, layer: Layer) -> bool:
     the accent colour is taken from the wallpaper, now and in the theme."""
     if change.part == KATE:
         return _by_kate(change, layer)
+    if change.part == DOLPHIN and change.file == zoom.FILE:  # it notes a size that is the usual one
+        return change.old == layer.value(change.file, change.group, change.key)
     if change.part == "look.colors":
         noted = change.key == "LastUsedCustomAccentColor" or {change.old, change.new} == {None, ""}
         return noted or (follows and change.file == "kdeglobals")
@@ -177,8 +181,6 @@ def save(name: str, parts: Iterable[str]) -> tuple[Layer, bool]:
     pointing there. Returns it, and whether that made a new version."""
     parts = tuple(parts)
     live.write_layout(finish=any(p in LAYOUT for p in parts))
-    if {"look.colors", "look.icons"} <= set(parts) and zoom.OWNER not in parts and config.read().reset_zoom:
-        zoom.adopt()  # or the theme could not bring them back
     s = take(name, parts)
     if not s.parts:
         raise SwitchError("there is nothing to save")
@@ -227,12 +229,9 @@ def load(
             personal.remember(personal.together(personal.remembered(), personal_values(s)))
         changes, edited = plan(s)
         files = plan_files(s)
-        zoomed = zoom.changes(s) if backup else []  # an undo step knows itself what there was
         if ask_kwin:
             edited.pop(SHORTCUTS, None)
         follow = _write(s, edited, files)
-        if zoomed:
-            zoom.forget()
         written = _written()
         try:
             for c in menu:
@@ -271,7 +270,7 @@ def load(
     if backup:
         set_loaded({p: content.theme for p, content in s.parts.items() if content.theme})
         store.tidy()
-    return Result(changes + zoomed + files + menu, warnings)
+    return Result(changes + files + menu, warnings)
 
 
 def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from retheme import paths, source
 from retheme.kconfig import write_atomic
-from retheme.parts import SAVED, UnknownPart, about, expand, resolve, tree
+from retheme.parts import DOLPHIN, SAVED, UnknownPart, about, expand, resolve, tree
 
 #: words for origins from before they were addresses
 WORDS = ("builtin", "imported")
@@ -57,8 +57,6 @@ class Config:
     save: tuple[Choice, ...] = ()
     #: where the packs of plain names are, with a / at the end
     repository: str = source.REPOSITORY
-    #: whether a theme's size of icons in Dolphin replaces the user's
-    reset_zoom: bool = True
 
     def trusts(self, origin: str) -> bool:
         """Whether a theme is the user's own or from the repository. Those from elsewhere load only
@@ -106,10 +104,12 @@ def parse(text: str) -> Config:
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{file()}: {error}") from None
     _known(data, ("always", "extra", "reset_zoom", "repository", "load", "save"), "")
+    load = _choices(data, "load")
+    if not _switch(data, "reset_zoom", True):  # how 0.6 had it, before that was a part
+        load += (Choice(".*", exclude=(DOLPHIN,)),)
     return Config(
-        always=_texts(data, "always", ""), extra=_texts(data, "extra", ""),
-        load=_choices(data, "load"), save=_choices(data, "save"),
-        repository=_repository(data), reset_zoom=_switch(data, "reset_zoom", True),
+        always=_texts(data, "always", ""), extra=_texts(data, "extra", ""), load=load,
+        save=_choices(data, "save"), repository=_repository(data),
     )  # fmt: skip
 
 
@@ -263,17 +263,6 @@ _TEXT = r'''# retheme's configuration.
 #extra = []
 
 
-# ---- reset_zoom ------------------------------------------------------------------------------
-#
-# Themes with icons also say how large Dolphin shows them. If you have chosen another size there
-# (with the zoom slider, or for the list of places), it would win over the theme. So loading such
-# a theme takes your size away. "retheme undo" brings it back, and "retheme save NAME" makes it
-# part of your theme. With false, retheme never touches your sizes: good if you always need large
-# icons. This setting, too, has to stay above the first [[...]].
-
-#reset_zoom = true
-
-
 # ---- repository ------------------------------------------------------------------------------
 #
 # Where "retheme install NAME" gets themes from: an address with an index.json and packs. Like
@@ -316,6 +305,11 @@ _TEXT = r'''# retheme's configuration.
 #     [[load]]
 #     origin = "builtin"
 #     exclude = ["panels", "menubar"]
+#
+# Keep the size of icons you chose in Dolphin. (A theme's own size replaces it otherwise.)
+#
+#     [[load]]
+#     exclude = ["look.apps.dolphin"]
 #
 # Leave Kate and VS Code alone:
 #
