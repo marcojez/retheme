@@ -8,7 +8,7 @@ import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from retheme import __version__, choose, config, live, paths, source, state, store
+from retheme import __version__, choose, config, live, paths, source, state, store, zoom
 from retheme.layers import Layer, Ref, plan, plan_files, plan_menu
 from retheme.live import BusError
 from retheme.parts import SAVED, expand, phrase
@@ -130,6 +130,13 @@ def cmd_load(args: argparse.Namespace) -> None:
                   f"retheme {c.text}:all")  # fmt: skip
         if any(t.kind == "warning" and " is used" in t.text for t in c.trouble):
             print(f"To keep {c.layer.name} with what was used instead: retheme save {c.layer.name}")
+    if any(c.part == zoom.OWNER and c.new is None for c in result.changes) and zoom.resets(s):
+        print("Dolphin has the theme's size of icons now, not the one you chose there. To keep yours: "
+              f"retheme undo, then reset_zoom = false in {config.file()}")  # fmt: skip
+    if zoom.resets(s) and live.dolphin():
+        # it saves a size chosen in a window only when that is closed
+        print("Dolphin is open: close it to see the theme's size of icons. If you changed the size in that "
+              "window, load the theme again afterwards.")  # fmt: skip
     print(f"Loaded {s.title} ({len(result.changes)} settings changed). Back: retheme undo")
 
 
@@ -149,7 +156,7 @@ def _ensure_config() -> None:
 
 def _dry_run(s: Layer, chosen: list[choose.Chosen]) -> None:
     live.write_layout()
-    changes, files = plan(s)[0] + plan_menu(s), plan_files(s)
+    changes, files = plan(s)[0] + zoom.changes(s) + plan_menu(s), plan_files(s)
     for c in changes:
         print(f"{c.file} [{c.group}] {c.key}: {c.old or '-'} -> {c.new or '-'}")
     for c in files:

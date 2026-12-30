@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import config, favourites, live, paths, personal, shortcuts, state, store
+from retheme import config, favourites, live, paths, personal, shortcuts, state, store, zoom
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
@@ -83,6 +83,8 @@ def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
     folder = undo_folder() / f"{time.time_ns():020d}"
     s.save(folder)
     state.write(folder, loaded())
+    if zoom.resets(target):
+        zoom.note(folder)
     for old in undo_entries()[KEEP_UNDO:]:
         shutil.rmtree(old)
 
@@ -93,6 +95,7 @@ def undo(*, restart: bool = True) -> tuple[Layer, Result]:
         raise SwitchError("nothing to undo")
     s, trouble = store.follow(Layer.load(entries[0]))
     result = load(s, backup=False, force=True, restart=restart, trouble=trouble)
+    zoom.restore(entries[0])
     before = state.read(entries[0])
     # (the wallpaper is not in ``s`` if Plasma was not there to ask)
     set_loaded({p: before.get(p) for p in (*s.parts, "look.wallpaper")})
@@ -174,6 +177,8 @@ def save(name: str, parts: Iterable[str]) -> tuple[Layer, bool]:
     pointing there. Returns it, and whether that made a new version."""
     parts = tuple(parts)
     live.write_layout(finish=any(p in LAYOUT for p in parts))
+    if {"look.colors", "look.icons"} <= set(parts) and zoom.OWNER not in parts and config.read().reset_zoom:
+        zoom.adopt()  # or the theme could not bring them back
     s = take(name, parts)
     if not s.parts:
         raise SwitchError("there is nothing to save")
@@ -222,9 +227,12 @@ def load(
             personal.remember(personal.together(personal.remembered(), personal_values(s)))
         changes, edited = plan(s)
         files = plan_files(s)
+        zoomed = zoom.changes(s) if backup else []  # an undo step knows itself what there was
         if ask_kwin:
             edited.pop(SHORTCUTS, None)
         follow = _write(s, edited, files)
+        if zoomed:
+            zoom.forget()
         written = _written()
         try:
             for c in menu:
@@ -263,7 +271,7 @@ def load(
     if backup:
         set_loaded({p: content.theme for p, content in s.parts.items() if content.theme})
         store.tidy()
-    return Result(changes + files + menu, warnings)
+    return Result(changes + zoomed + files + menu, warnings)
 
 
 def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:

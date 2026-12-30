@@ -620,6 +620,8 @@ def configuration() -> None:
             pass  # reported below
     for name in config.extra_paths():
         out.print(f"extra: {_readable(name)}")
+    if not settings.reset_zoom:
+        out.print("size of icons in Dolphin: yours stays, whatever the theme")
     names = store.names()
     top = {n: v for n in names if (v := store.newest(n))}
     for action, verb in (("load", "Loading"), ("save", "Saving")):
