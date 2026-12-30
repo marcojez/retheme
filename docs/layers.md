@@ -67,7 +67,9 @@ Only the ends of the tree have content; the others are names for a group.
   which the default themes leave alone, is not in the same part as its theme.
 - Values in `kdedefaults` belong to the part they are the default for. The Global Theme that Plasma
   shows is that of the theme `look.colors` came from. Dolphin's settings there are its as well: this is
-  how a theme says how large icons are without changing what the user has chosen in Dolphin.
+  how a theme says how large icons are. What the user has chosen in Dolphin itself would win, so it goes when
+  a theme with icons and sizes is loaded; undo steps keep it, and `save` makes it the theme's
+  (`zoom.py`; not with `reset_zoom = false`). The rest of `dolphinrc` is not touched.
 - A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
   loading one never creates a program's settings.
 
@@ -119,6 +121,9 @@ always = ["topmenu"]
 
 # paths for the part "extra" (0.1's file extra-paths is still read)
 extra = ["~/.config/starship.toml"]
+
+# whether a theme's size of icons in Dolphin replaces the one chosen there (yes, unless it says false)
+reset_zoom = false
 
 # which parts a plain "retheme NAME" loads; without a rule, all of them
 [[load]]

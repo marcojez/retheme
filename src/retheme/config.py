@@ -57,6 +57,8 @@ class Config:
     save: tuple[Choice, ...] = ()
     #: where the packs of plain names are, with a / at the end
     repository: str = source.REPOSITORY
+    #: whether a theme's size of icons in Dolphin replaces the user's
+    reset_zoom: bool = True
 
     def trusts(self, origin: str) -> bool:
         """Whether a theme is the user's own or from the repository. Those from elsewhere load only
@@ -103,11 +105,11 @@ def parse(text: str) -> Config:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as error:
         raise ConfigError(f"{file()}: {error}") from None
-    _known(data, ("always", "extra", "repository", "load", "save"), "")
+    _known(data, ("always", "extra", "reset_zoom", "repository", "load", "save"), "")
     return Config(
         always=_texts(data, "always", ""), extra=_texts(data, "extra", ""),
         load=_choices(data, "load"), save=_choices(data, "save"),
-        repository=_repository(data),
+        repository=_repository(data), reset_zoom=_switch(data, "reset_zoom", True),
     )  # fmt: skip
 
 
@@ -116,6 +118,13 @@ def _repository(data: Mapping) -> str:
     if not isinstance(value, str) or not source.is_address(value):
         raise ConfigError(f"{file()}: repository must be an address that starts with https://")
     return value.removesuffix(source.INDEX).rstrip("/") + "/"
+
+
+def _switch(data: Mapping, name: str, usual: bool) -> bool:
+    value = data.get(name, usual)
+    if not isinstance(value, bool):
+        raise ConfigError(f"{file()}: {name} must be true or false, without quotes")
+    return value
 
 
 def _known(data: Mapping, names: tuple[str, ...], where: str) -> None:
@@ -252,6 +261,17 @@ _TEXT = r'''# retheme's configuration.
 #     extra = ["~/.config/starship.toml", "~/.vimrc"]
 
 #extra = []
+
+
+# ---- reset_zoom ------------------------------------------------------------------------------
+#
+# Themes with icons also say how large Dolphin shows them. If you have chosen another size there
+# (with the zoom slider, or for the list of places), it would win over the theme. So loading such
+# a theme takes your size away. "retheme undo" brings it back, and "retheme save NAME" makes it
+# part of your theme. With false, retheme never touches your sizes: good if you always need large
+# icons. This setting, too, has to stay above the first [[...]].
+
+#reset_zoom = true
 
 
 # ---- repository ------------------------------------------------------------------------------

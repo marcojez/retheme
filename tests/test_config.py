@@ -23,7 +23,7 @@ def test_every_example_in_it_works(home):
     """Without their #, the defaults and each example are a valid configuration."""
     text = config.default()
     defaults = [line[1:] for line in text.splitlines() if re.match(r"#\w", line)]
-    assert defaults == ["always = []", "extra = []", f'repository = "{source.REPOSITORY}"']
+    assert defaults == ["always = []", "extra = []", "reset_zoom = true", f'repository = "{source.REPOSITORY}"']
     config.parse("\n".join(defaults))
     examples = [line[6:] for line in text.splitlines()
                 if re.match(r"#     (\[\[|\w+ = )", line)]  # fmt: skip

@@ -211,6 +211,9 @@ origin = "builtin"
 exclude = ["panels", "menubar"]
 ```
 
+Themes also say how large icons are in Dolphin, in place of a size you chose there. If you need large icons
+whatever the theme, add `reset_zoom = false` above the first `[[load]]`.
+
 ### Older versions, and what needs what
 
 Saving under the same name again makes a new version, and `retheme update` fetches new ones. The older ones
