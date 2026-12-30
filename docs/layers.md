@@ -66,7 +66,8 @@ Only the ends of the tree have content; the others are names for a group.
 - What should survive a change of theme needs a part of its own. That is why the pointer's size,
   which the default themes leave alone, is not in the same part as its theme.
 - Values in `kdedefaults` belong to the part they are the default for. The Global Theme that Plasma
-  shows is that of the theme `look.colors` came from.
+  shows is that of the theme `look.colors` came from. Dolphin's settings there are its as well: this is
+  how a theme says how large icons are without changing what the user has chosen in Dolphin.
 - A theme has no `look.apps.kate` or `.vscode` if the program was not there when it was saved, and
   loading one never creates a program's settings.
 

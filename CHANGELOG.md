@@ -3,6 +3,13 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.5.2
+
+**Fixed**
+
+- The default themes now say how large Dolphin shows icons. This size goes again when you change to a theme without one.
+  A size that you have chosen in Dolphin stays, whatever the theme.
+
 ## 0.5.1
 
 **Fixed**

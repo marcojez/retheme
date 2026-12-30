@@ -142,6 +142,21 @@ def test_leftovers_of_a_part_go(three):
     assert f.get("General", "AccentColor") is None and f.get("General", "Unrelated") == "x"
 
 
+def test_dolphins_size_of_icons_is_only_a_default(three):
+    sizes = Content({"kdedefaults/dolphinrc": {"IconsMode": {"PreviewSize": "32"}}})
+    store.add(Layer("d", {"look.colors": sizes}))
+    (three / "dolphinrc").write_text("[IconsMode]\nPreviewSize=96\n")
+    default = three / "kdedefaults" / "dolphinrc"
+    cli.main(["d"])
+    assert KFile.read(default).get("IconsMode", "PreviewSize") == "32"
+    assert not switch.changed(store.find("d"))
+    cli.main(["a"])  # has none
+    assert KFile.read(default).get("IconsMode", "PreviewSize") is None
+    cli.main(["undo"])
+    assert KFile.read(default).get("IconsMode", "PreviewSize") == "32"
+    assert (three / "dolphinrc").read_text() == "[IconsMode]\nPreviewSize=96\n"
+
+
 def test_always_goes_on_top_but_below_what_is_named(three):
     config.file().parent.mkdir()
     config.file().write_text('always = ["b"]\n')
