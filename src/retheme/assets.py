@@ -201,6 +201,13 @@ def _fonts(texts: Iterable[tuple[str, str | None]],
         yield Need("font", family, _faces(have.get(family, []), wanted[family]), parts[family])
 
 
+def text_fonts(s: Layer) -> list[Path]:
+    """The files of the fonts for titles, menus and all other text of the desktop."""
+    keys = (("WM", "activeFont"), ("General", "font"), ("General", "menuFont"), ("General", "smallestReadableFont"))
+    found = _fonts(("look.fonts", s.value("kdeglobals", *key)) for key in keys)
+    return list(dict.fromkeys(path for need in found for path in need.found))
+
+
 def _applet(name: str) -> Path | None:
     """Panel widgets are packages, or Qt plugins for the ones that come with Plasma."""
     return paths.find_data(f"plasma/plasmoids/{name}") or next(

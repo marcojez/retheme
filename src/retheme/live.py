@@ -4,16 +4,20 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import re
 import subprocess
+import tempfile
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 from retheme.layers import Wallpaper
 
 PLASMA = ("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell")
 UNIT = "plasma-plasmashell.service"
+KWIN = "org.kde.KWin"
 KEYS = ("org.kde.kglobalaccel", "/kglobalaccel", "org.kde.KGlobalAccel")
 # KGlobalSettings::ChangeType
 PALETTE, FONT, STYLE, SETTINGS, ICON, CURSOR = range(6)
@@ -294,8 +298,32 @@ def panels() -> int:
     return int(out["data"][0])
 
 
+def since(service: str) -> float:
+    """When the program with this D-Bus name was started, in seconds since 1970."""
+    pid = json.loads(_busctl("--json=short", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
+                             "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", service))["data"][0]  # fmt: skip
+    try:
+        ticks = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[19])
+    except (OSError, ValueError, IndexError) as error:
+        raise BusError(f"{service}: {error}") from None
+    return time.time() - time.clock_gettime(time.CLOCK_BOOTTIME) + ticks / os.sysconf("SC_CLK_TCK")
+
+
+def teach_kwin(fonts: Iterable[Path]) -> None:
+    """Have KWin, which writes the windows' titles, load these font files: like all of Qt's programs it only
+    looks once which fonts there are, and it runs until one logs out. Only text whose font is set after
+    that gets them, so this comes before a theme's settings."""
+    loaders = "".join(f"  FontLoader {{ source: {json.dumps(f.as_uri())} }}\n" for f in fonts)
+    with tempfile.NamedTemporaryFile("w", suffix=".qml", prefix="retheme-fonts-") as file:
+        file.write(f"import QtQuick\nItem {{\n{loaders}}}\n")
+        file.flush()
+        for method, *args in (("loadDeclarativeScript", "ss", file.name, "retheme-fonts"), ("start",),
+                              ("unloadScript", "s", "retheme-fonts")):  # fmt: skip
+            _busctl("call", KWIN, "/Scripting", "org.kde.kwin.Scripting", method, *args)
+
+
 def reconfigure_kwin() -> None:
-    _busctl("call", "org.kde.KWin", "/KWin", "org.kde.KWin", "reconfigure")
+    _busctl("call", KWIN, "/KWin", "org.kde.KWin", "reconfigure")
 
 
 def link_favourite(agent: str, resource: str, activity: str, wanted: bool) -> None:
