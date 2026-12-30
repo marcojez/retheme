@@ -7,7 +7,7 @@
 <p align="center">
   <img alt="KDE Plasma 6.6 or newer" src="https://img.shields.io/badge/KDE%20Plasma-6.6%2B-1d99f3?logo=kde&logoColor=white">
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/Python-3.11%2B-3776ab?logo=python&logoColor=white">
-  <img alt="30 themes" src="https://img.shields.io/badge/themes-30-ff9900">
+  <img alt="The number of themes" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmarcojez%2Fretheme-default-themes%2Fmain%2Fsrc%2Fdefault_themes%2Fdata%2Fthemes.json&query=%24.length&label=themes&color=ff9900">
   <a href="#licence-and-sharing"><img alt="Code licence: MIT" src="https://img.shields.io/badge/code-MIT-2ea44f"></a>
   <img alt="Fully vibe-coded" src="https://img.shields.io/badge/vibe--coded-100%25-c678dd">
 </p>
@@ -88,7 +88,7 @@ They live in a repository of their own, [retheme-default-themes](https://github.
   </tr>
 </table>
 
-**[See all 30 in the gallery →](https://github.com/marcojez/retheme-default-themes/blob/main/docs/gallery.md)**
+**[See all of them in the gallery →](https://github.com/marcojez/retheme-default-themes/blob/main/docs/gallery.md)**
 
 <details>
 <summary>All theme names</summary>
