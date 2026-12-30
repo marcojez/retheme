@@ -24,7 +24,7 @@ from pathlib import Path
 
 from retheme import assets, paths, source, state
 from retheme.kconfig import write_atomic
-from retheme.layers import FILE, Change, Content, Layer, Ref, capture, digest, placed, stored
+from retheme.layers import FILE, Change, Content, Layer, Ref, capture, digest, placed, stored, with_pictures
 from retheme.parts import expand, phrase
 
 RETHEME = "retheme"  # the family of the default themes
@@ -268,7 +268,7 @@ def follow(layer: Layer, seen: tuple[Ref, ...] = ()) -> tuple[Layer, list[Troubl
                     fixed.uses = [str(found.ref) if u == str(ref) else u for u in fixed.uses]
             if layer.assets:
                 fixed.uses.append(str(layer.ref))
-            parts[part] = fixed
+            parts[part] = with_pictures(part, fixed)
             continue
         ref = Ref.parse(content.pointer)
         target = get(ref) or stand_in(part, ref)
@@ -467,7 +467,7 @@ def _users(names: Iterable[str]) -> dict[str, list[str]]:
     """Which of these icons, fonts and so on are in use -> by which versions. The desktop and the undo
     steps count as well, but are not named."""
     names, have = list(names), assets.font_files()
-    now = capture("now", expand(["look", "panels", "desktop"]))
+    now = capture("now", expand(["look", "panels", "desktop", "windows"]))
     layers = [("", now), *(("", Layer.load(f)) for f in state.undo_entries())]
     out: dict[str, list[str]] = {}
     for user, layer in (*layers, *((str(v.ref), v) for v in every())):
@@ -486,7 +486,8 @@ def _used(layer: Layer, names: Iterable[str], have: Mapping[str, list[assets.Fac
     if any("icons/" in name for name in names):
         found += [other for p in icons for other in assets.linked(p)]
     mine = {n for p in found if (n := _portable(p))}
-    return [name for name in names if any(n == name or n.startswith(f"{name}/") for n in mine)]
+    return [name for name in names if any(n == name or n.startswith(f"{name}/") for n in mine)
+            or str(paths.place(name)) in text]  # fmt: skip
 
 
 def _portable(path: Path) -> str:
@@ -607,8 +608,10 @@ def visible(layer: Layer):
 def missing(layer: Layer, have: dict | None = None) -> list[Trouble]:
     """What a theme (followed) needs that is not on this computer."""
     with visible(layer):
-        return [Trouble("error", need.part, f"{need} is not installed")
-                for need in assets.needs(layer, have=have) if not need.found]  # fmt: skip
+        out = [Trouble("error", need.part, f"{need} is not installed")
+               for need in assets.needs(layer, have=have) if not need.found]  # fmt: skip
+    return out + [Trouble("warning", need.part, f"{need} is not installed", assets.how_to_get(need))
+                  for need in assets.compiled(layer) if not need.found]  # fmt: skip
 
 
 # ------------------------------------------------------------------ saving

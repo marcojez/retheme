@@ -379,19 +379,22 @@ def cmd_export(args: argparse.Namespace) -> None:
     if file.suffix == ".zip":
         raise SystemExit("retheme: packs are written as .tar.gz, which keeps the links in icon themes")
     try:
-        report = export(chosen, file)
+        report = export(chosen, file, slim=args.slim)
     except ArchiveError as error:
         raise SystemExit(f"retheme: {error}") from None
     parts = list(dict.fromkeys(p for v in chosen for p in v.parts))
     _tell(f"Exported {', '.join(v.ref.short for v in chosen)} to {file} ({report.size / 1e6:.1f} MB)", (
         ("parts", [phrase(parts)]), ("with the themes it depends on", report.themes),
         ("packed", report.packed),
-        ("not packed, from the system", report.elsewhere),
-        ("not packed, not installed here either", report.missing),
+        ("not packed, from the system's packages" if args.slim else
+         "not packed, as it is made for this system: install it there", report.elsewhere),
+        ("not packed", report.left), ("not packed, not installed here either", report.missing),
     ))  # fmt: skip
     private = [p for p in parts if p.startswith(("apps.", "launchers.")) or p in ("extra", "widgets")]
     if private:
         print(f"Before you share it: it has settings of your own ({phrase(private)})")
+    if report.unlicensed:
+        print(f"Before you share it: nothing says what the licences allow for {', '.join(report.unlicensed)}")
     print("To add it on another computer: retheme install FILE, or retheme import FILE")
 
 
@@ -567,7 +570,7 @@ ABOUT = {
     "remove": "remove a theme, or one version of it, unless something needs it",
     "bake": "make a theme independent of others, by giving it copies of what it takes from them",
     "clean": "delete old versions that nothing needs, and undo steps if you want",
-    "export": "write themes to a file, with the icons and fonts they use; install reads it",
+    "export": "write themes to a file, with all the icons, fonts and so on they use; install reads it",
     "install": "get themes: by name from the default repository, from an address or from a file",
     "import": "the same as install, to go with export",
     "update": "get newer versions of retheme and of the themes you installed",
@@ -642,6 +645,8 @@ def parser() -> argparse.ArgumentParser:
     q = add("export", cmd_export)
     q.add_argument("names", metavar=some, nargs="+", help=parts)
     q.add_argument("--file", help="the file or folder to write to; NAME.retheme by default")
+    q.add_argument("--slim", action="store_true", help="a smaller file, without the icons, fonts and so on that "
+                   "come from the system's packages")  # fmt: skip
     q.add_argument("--force", action="store_true", help="replace a file of that name")
     for name in ("install", "import"):
         q = add(name, cmd_install)

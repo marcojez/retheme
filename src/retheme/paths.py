@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from collections.abc import Iterable, Iterator, Mapping
@@ -74,6 +75,32 @@ def found(path: Path) -> Path | None:
     except ValueError:  # not in the home folder
         inside = []
     return next((p for p in (path, *inside) if p.exists()), None)
+
+
+def picture(path: Path) -> tuple[str, str]:
+    """What a picture is called in the wallpaper folder if a pack brings it, and which file in there
+    it is: a wallpaper can be a folder with several sizes. Only the path decides, as it is all
+    that another computer knows."""
+    found = re.fullmatch(r"/(?:.*/)?share/wallpapers/([^/]+)/?(.*)", str(path))
+    if found:
+        return found[1], found[2]
+    mark = hashlib.sha256(str(path).encode()).hexdigest()[:8]
+    return f"{path.stem}-{mark}{path.suffix}", ""
+
+
+def here(address: str) -> str:
+    """The address of a picture, or where a pack put it if it is not there."""
+    path = Path(address.removeprefix("file://"))
+    if not path.is_absolute() or path.exists():
+        return address
+    name, inside = picture(path)
+    there = find_data(f"wallpapers/{name}")
+    if not there:
+        return address
+    if inside and (there / inside).exists():
+        there /= inside
+    start, end = "file://" * address.startswith("file://"), "/" * address.endswith("/")
+    return f"{start}{there}{end}"
 
 
 # ------------------------------------------------------------------ portable names

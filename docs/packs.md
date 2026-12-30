@@ -65,7 +65,7 @@ same theme from two places is one version, and saved themes keep what they depen
 
 ## Trust
 
-A theme can contain programs: title bars and widgets in QML, KWin scripts, tools of Kate, a Konsole profile
+A theme can contain programs: title bars and widgets in QML, KWin scripts and effects, tools of Kate, a Konsole profile
 that starts something. It can also have
 parts that do more than change the look: keyboard shortcuts, settings of programs, files in your home
 folder (`extra`). So, for packs that are not from the default repository:
@@ -96,7 +96,7 @@ assets/data/icons/…     icons, pointers and fonts, by portable name
 
 | Field | |
 |---|---|
-| `format` | 3; packs with one theme are written as 2, which 0.2 can read |
+| `format` | 3; packs with one theme are written as 2, which 0.2 can read, and those with additions for KWin or wallpaper plugins as 4, which needs 0.5 |
 | `main` | the themes to install, as `NAME@HASH` |
 | `themes` | versions that come along because those depend on them |
 | `assets` | what to add to the home folder |
@@ -108,6 +108,27 @@ assets/data/icons/…     icons, pointers and fonts, by portable name
   `.zip` files drop them, so `.tar.gz` is better for icons.
 - Icons and fonts a pack brought are noted, and removed when no theme, no undo step and not the desktop itself
   uses them any more.
+
+## What `export` packs
+
+Everything a theme uses, as far as it can work elsewhere:
+
+| | From the home folder | From the system's packages |
+|---|---|---|
+| Icons, pointers, fonts, colours, Plasma styles, title bars, Kvantum and GTK themes, splash screens, panel widgets, wallpapers | yes | yes, not with `--slim` |
+| Alt+Tab styles, KWin effects and scripts, wallpaper plugins | yes | yes, not with `--slim` |
+| What comes with Plasma: Breeze, Adwaita, KWin's own effects | | no |
+| Compiled programs: the Kvantum style, other widget styles, title bar plugins, some widgets | | no, only named |
+| The pictures of a slide show | no | no |
+
+- Effects and scripts belong to the part `windows`, so they are only in it if that was saved.
+- Something from `/usr/share` goes to the same place in the home folder. A font gets a folder named after it.
+- The user's own picture on the desktop or the locked screen is kept in the theme itself when it is saved.
+- A wallpaper keeps its address in the theme. If nothing is there, retheme looks in the wallpaper folders for the name
+  that `paths.picture` makes of the address.
+- The licence files of packages go into the folder of what they are for, as `LICENSE-PACKAGE`. Next to single files
+  they are only in the pack. `export` names icons, fonts and pictures for which it finds none.
+- On arrival, what this computer or its system has is left out.
 
 ## The default repository
 

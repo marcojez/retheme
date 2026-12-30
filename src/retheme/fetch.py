@@ -148,4 +148,4 @@ def _lacks(v: Layer, packed: Iterable[str]) -> bool:
     """Is something missing here that the pack may have? Icons and fonts are not part of the
     version, so one that did not change can have got them later."""
     absent = [n for n in packed if not (p := paths.place(n)).exists() and not p.is_symlink()]
-    return bool(absent) and bool(store.missing(store.follow(v)[0]))
+    return bool(absent) and any(t.kind == "error" for t in store.missing(store.follow(v)[0]))

@@ -67,7 +67,9 @@ for each version with its `theme.json` and files, and `assets/`. It also reads z
   and `extra` are copied unchanged, so paths inside them are not adapted.
 - A pack may only add to the folders in `PLACES`, and everything is unpacked aside and compared
   with its hashes first, so a damaged one leaves nothing behind.
-- Icons and fonts the system has are not added. `brought.json` lists the ones that were, and which versions use
+- `assets.needs` has what a theme cannot do without, `extras` the rest, and `compiled` what no pack can bring. A lack of
+  the first stops loading, of the last gives a warning.
+- What the system has is not added. `brought.json` lists the ones that were, and which versions use
   them. Before one is removed, `store._take_back` looks for users again, in all versions, undo steps and the desktop: a
   theme that came later may use what was there already.
 

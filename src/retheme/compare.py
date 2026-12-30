@@ -44,6 +44,8 @@ def _flat(content: Content) -> dict[tuple[str, str, str], str]:
         out["wallpaper", "", f"screen {w.screen}"] = unversioned(picture)
         if w.copy:
             out["picture", "", f"screen {w.screen}"] = content.pictures.get(w.copy, "")
+    for name in (n for n in content.pictures if n.startswith("lockscreen")):
+        out["picture", "", "locked screen"] = content.pictures[name]
     if content.package:
         out["kdedefaults/package", "", ""] = unversioned(content.package)
     return out
