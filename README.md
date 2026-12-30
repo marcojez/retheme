@@ -117,7 +117,7 @@ Elsewhere, look for a package called `kvantum`. (Before Plasma 6.6, most themes'
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
-retheme install --all          # downloads all themes (60 MB), but does not switch to any
+retheme install --all          # downloads all themes (100 MB), but does not switch to any
 ```
 
 For just one or two, name them: `retheme install c64 amiga`. Icons and fonts they need come along.
