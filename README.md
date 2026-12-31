@@ -95,12 +95,11 @@ They live in a repository of their own, [retheme-default-themes](https://github.
 
 | Inspired by | Themes |
 |---|---|
-| Films and series | `grid` `digital_rain` `lcars` |
-| Home computers | `amiga` `apple2` `apple2_amber` `atari_st` `c64` `macintosh` `zx81` `zx_spectrum` |
-| Windows and BeOS | `win31` `win95` `winxp` `winvista` `win7` `beos` |
-| DOS programs | `dosshell` `norton` `symantec` `turbo_pascal` |
-| Terminals | `amber` `ibm3270` |
-| Unix workstations (CDE) | `cde_solaris` `cde_broica` `cde_savannah` `cde_desert` `cde_orchid` `cde_grass` |
+| Films and series | `grid` `digital_rain` `lcars` `mother` `magi` |
+| Modern | `gruvbox` `gruvbox_light` `nord` `nord_light` `solarized` `solarized_light` `catppuccin` `catppuccin_latte` `epaper` `high_contrast` `high_contrast_light` |
+| Synthwave | `synthwave` `synthwave_sunset` `synthwave_night` `synthwave_cga` `vaporwave` |
+| Retro systems with a graphical desktop | Macintosh, Amiga, Atari ST and GEOS: `macintosh` `macos9` `amiga` `atari_st` `geos` `apple2_geos`<br>Windows, OS/2 and BeOS: `win31` `win95` `winxp` `winvista` `win7` `os2_warp` `beos`<br>Workstations: `xerox_star` `smalltalk` `nextstep` `riscos` `plan9`<br>IRIX: `irix` `irix_lavender` `irix_teal` `irix_green` `irix_plum`<br>CDE: `cde_solaris` `cde_broica` `cde_savannah` `cde_desert` `cde_orchid` `cde_grass` |
+| Retro systems with text only | Home computers: `c64` `zx81` `zx_spectrum` `msx` `amstrad_cpc` `apple2` `apple2_amber`<br>DOS and its programs: `msdos` `ibm5151` `dosshell` `norton` `symantec` `turbo_pascal`<br>Terminals and television: `amber` `ibm3270` `teletext` `minitel` |
 
 </details>
 
@@ -117,7 +116,7 @@ Elsewhere, look for a package called `kvantum`. (Before Plasma 6.6, most themes'
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
-retheme install --all          # downloads all themes (100 MB), but does not switch to any
+retheme install --all          # downloads all themes (170 MB), but does not switch to any
 ```
 
 For just one or two, name them: `retheme install c64 amiga`. Icons and fonts they need come along.
