@@ -360,6 +360,12 @@ dock for CDE, a bar on the left for `lcars`, menus at the top and tasks at the b
 programs, and a thin line at the bottom for terminals and home computers. They are on the first screen.
 Pinned programs come from the user (see [above](#launchers-and-personal-settings)).
 
+Their clocks are as large as the text around them. Plasma counts the clock's points by how fine the screen is, unlike all
+other text, so a theme says how many pixels it wants, `rethemePixels` next to the clock's own `fontSize`. Loading writes the points
+that come closest on that panel's screen and notes them in `rethemePoints`; `diff` does not count that as a change, and `save`
+stores what the theme had. A size chosen in the clock's settings since then is a change, and is stored without these two keys. Older versions of retheme
+use the points in the theme.
+
 ## Coming from 0.1
 
 - Snapshots become themes with one version, and undo steps keep working. The old folder is kept aside

@@ -3,6 +3,17 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.9.0
+
+**The clock in a panel is as large as the text around it**, on every screen, in themes that say how large that is:
+
+- Plasma's clock is the only text that depends on how fine a screen is. The 12 points that make letters of 16 pixels everywhere else
+  gave a clock of 24 pixels on a laptop with 142 dots per inch, or one that filled the panel, and pixel fonts looked soft in it.
+- Loading a theme now picks the points that come closest on the screen its panel is on. Only whole points are possible, so on
+  some screens the clock is still a pixel larger or smaller than the rest.
+- If you choose another size in the clock's own settings, that stays until you load a theme, and `save` keeps it.
+- After changing the screen or its scale, load the theme again.
+
 ## 0.8.0
 
 **Whether maximized windows have a title bar is a part of a theme now**, `look.titlebars.maximized`:

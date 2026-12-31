@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import assets, config, favourites, gtk, live, paths, personal, shortcuts, state, store, zoom
+from retheme import assets, clock, config, favourites, gtk, live, paths, personal, shortcuts, state, store, zoom
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
@@ -154,6 +154,9 @@ def _by_itself(change: Change, follows: bool, layer: Layer) -> bool:
         return True
     if change.part not in ("panels", "desktop"):
         return False
+    if change.file == APPLETS and change.key in (clock.SIZE, clock.POINTS) and clock.kept(
+        dict(KFile.read(paths.config() / APPLETS).items(change.group)), layer.value(APPLETS, change.group, clock.SIZE)):
+        return True  # as large as the theme wants it, on the screen it was loaded for
     if change.new is None and (_TRAYS.search(change.group) or change.key in _FILLED_IN):
         return True  # where the theme says nothing about it
     return bool(_KEPT_BY_PLASMA.fullmatch(change.key)) or {change.old, change.new} == {None, ""}
