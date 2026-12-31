@@ -18,7 +18,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import jsonc, layout, maximized, paths, personal, shortcuts, source, zoom
+from retheme import clock, jsonc, layout, maximized, paths, personal, shortcuts, source, zoom
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
     APPLETS, BAR, DEFAULTS, DOLPHIN, LAYOUT, MAXIMIZED, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of,
@@ -336,7 +336,7 @@ def _take_out_personal(parts: dict[str, Content]) -> None:
 
 def _take_apart(file: personal.Layout, parts: dict[str, Content]) -> None:
     """Fill these parts with what is theirs in the layout file."""
-    rest, values = personal.split(file)
+    rest, values = personal.split(clock.themed(file))
     desktops, bars = layout.split(rest)
     for name, content in parts.items():
         if name == BAR:
@@ -547,7 +547,7 @@ def _planned(target: Layer) -> tuple[personal.Layout, personal.Layout]:
         desktops = target.parts["desktop"].settings.get(APPLETS, {})
     if "panels" in target.parts:
         own = target.parts["panels"].settings
-        bars, sizes = own.get(APPLETS, {}), own.get(layout.VIEWS, {})
+        bars, sizes = clock.fitted(own.get(APPLETS, {})), own.get(layout.VIEWS, {})
         # which of its updates Plasma has made is not for every theme to say
         views = {g: k for g, k in views.items() if not g.startswith(layout.VIEW)
                  and g not in sizes} | sizes  # fmt: skip
