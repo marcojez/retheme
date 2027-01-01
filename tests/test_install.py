@@ -29,7 +29,8 @@ def test_removing_leaves_nothing(home):
     # the other themes keep the fonts and the font rule they share
     assert (home / ".config/fontconfig/conf.d/99-retheme.conf").exists()
     assert not list((home / ".config/Kvantum").glob("Retheme-win95*"))
-    cli.main(["remove", "--builtin"])
+    assert cli.parser().parse_args(["remove", "--builtin"]).default, "what it was called until 0.10"
+    cli.main(["remove", "--default"])
     assert everything(home) <= {paths.data() / "retheme/placed.json", config.file()}
     assert store.register() == {} and not list(paths.themes().iterdir())
 

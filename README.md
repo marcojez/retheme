@@ -230,7 +230,7 @@ with the default themes, and one of your themes and a tweak on top of everything
 always = ["myfonts", "notitle"]
 
 [[load]]
-origin = "builtin"
+origin = "default"
 exclude = ["panels", "menubar"]
 ```
 
@@ -357,7 +357,7 @@ retheme export mine other --file cool_themes.tar.gz
 Load a look of your own first, then:
 
 ```sh
-retheme remove --builtin  # removes the default themes; those you saved stay
+retheme remove --default  # removes the default themes; those you saved stay
 pipx uninstall retheme
 ```
 

@@ -8,6 +8,9 @@ What is new for people who use retheme, newest first. How versions are numbered 
 - `retheme list` has your themes by where they are from (default themes, other sources, saved, built into retheme), and then by
   category (film, retro, modern, tweaks). `--by category,origin` turns that around; `origin`, `category` and `none` work, too.
 - It is also easier to read: the columns are the same in all sections, with an empty line between these.
+- `retheme install --list` looks the same way.
+- In the configuration, the default themes are `origin = "default"` now, and `retheme remove --default` removes them. They were
+  called `builtin`, which still works, but they are not built into retheme any more, and tweaks are.
 - `retheme show` says of a tweak where it is from and that it is a tweak, which are two things.
 
 ## 0.10.0

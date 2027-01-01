@@ -15,8 +15,9 @@ from retheme import paths, source
 from retheme.kconfig import write_atomic
 from retheme.parts import DOLPHIN, SAVED, UnknownPart, about, expand, resolve, tree
 
-#: words for origins from before they were addresses
-WORDS = ("builtin", "imported")
+#: short for origins that are addresses or files
+DEFAULT = ("default", "builtin")  # as it was called until 0.10, when it began to mean something else
+WORDS = (*DEFAULT, "imported")
 
 
 class ConfigError(ValueError):
@@ -38,7 +39,7 @@ class Choice:
     def _from(self, origin: str) -> bool:
         if self.origin in WORDS:
             default = source.is_default(origin)
-            return default if self.origin == "builtin" else origin not in (source.SNAPSHOT, source.BUILT_IN) and not default
+            return default if self.origin in DEFAULT else origin not in (source.SNAPSHOT, source.BUILT_IN) and not default
         return self.origin is None or bool(re.fullmatch(self.origin, origin))
 
     def __str__(self) -> str:
@@ -293,7 +294,7 @@ _TEXT = r'''# retheme's configuration.
 #               '.+:.+'                       everything else
 #               'https://example\.org/.*'     from that site
 #               'file:.*'                     from files
-#             "builtin" is short for the default themes, "imported" for those from anywhere else.
+#             "default" is short for the default themes, "imported" for those from anywhere else.
 #   include   only these parts
 #   exclude   not these parts
 #
@@ -308,7 +309,7 @@ _TEXT = r'''# retheme's configuration.
 # Keep your own panels and menus with the default themes:
 #
 #     [[load]]
-#     origin = "builtin"
+#     origin = "default"
 #     exclude = ["panels", "menubar"]
 #
 # Keep the size of icons you chose in Dolphin. (A theme's own size replaces it otherwise.)

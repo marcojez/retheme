@@ -57,8 +57,8 @@ origin = '.+:.+'             # everything you did not save yourself
 exclude = ["panels"]
 ```
 
-The words of 0.2 keep working: `builtin` stands for the default themes, `imported` for those from anywhere
-else.
+Two words are short for the others: `default` for the default themes, `imported` for those from anywhere else. Until
+0.10, the first was `builtin`, which still works.
 
 The origin is where *you* got a theme, never what the pack claims. A theme that comes along because
 another depends on it has the origin of the pack it was in. It is not part of a version's hash, so the
@@ -159,4 +159,4 @@ the configuration names another place with an `index.json`.
 - `retheme install` downloads instead of drawing; since 0.4, all of them come with `--all`. retheme no longer needs
   Pillow.
 - Rules with `origin = "builtin"` and files exported by 0.1 and 0.2 keep working.
-- `retheme remove --builtin` removes the default themes.
+- `retheme remove --default` removes the default themes. (It was `--builtin`, which still works.)

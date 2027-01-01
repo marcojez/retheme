@@ -255,9 +255,9 @@ def cmd_remove(args: argparse.Namespace) -> None:
     from retheme import compare
 
     default = [n for n in store.names() if (v := store.newest(n)) and source.is_default(v.origin)]
-    names = [*args.names, *(default if args.builtin else ())]
+    names = [*args.names, *(default if args.default else ())]
     if not names:
-        raise SystemExit("retheme: name the themes to remove, or use --builtin for all "
+        raise SystemExit("retheme: name the themes to remove, or use --default for all "
                          "default themes")  # fmt: skip
     refs: list[Ref] = []
     for text in names:
@@ -703,7 +703,8 @@ def parser() -> argparse.ArgumentParser:
     q = add("remove", cmd_remove)
     q.add_argument("names", metavar="NAME[@VERSION]", nargs="*", help=f"{one}; all versions if none "
                    "is named")  # fmt: skip
-    q.add_argument("--builtin", action="store_true", help="all default themes")
+    q.add_argument("--default", action="store_true", help="all default themes")
+    q.add_argument("--builtin", dest="default", action="store_true", help=argparse.SUPPRESS)  # until 0.10
     q.add_argument("--force", action="store_true", help="even if something needs them")
     q = add("clean", cmd_clean)
     q.add_argument("--undo", action="store_true", help="delete all undo steps, too, and what only they needed")
@@ -741,7 +742,7 @@ def main(argv: list[str] | None = None) -> None:
     argv = list(sys.argv[1:] if argv is None else argv)
     first = next((a for a in argv if not a.startswith("-")), None)
     if first in GONE and argv[0] == first:
-        instead = " ".join([GONE[first], *argv[1:]] if argv[1:] else [GONE[first], "--builtin"])
+        instead = " ".join([GONE[first], *argv[1:]] if argv[1:] else [GONE[first], "--default"])
         raise SystemExit(f"retheme: this is written differently now: retheme {instead}")
     if first and first not in COMMANDS and not {"-h", "--help", "--version"} & set(argv[:1]):
         argv.insert(0, "load")

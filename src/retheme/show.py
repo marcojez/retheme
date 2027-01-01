@@ -390,15 +390,23 @@ def repository(entries: Mapping[str, source.Entry], *, json_: bool) -> None:
                  for e, p, note in rows])  # fmt: skip
         return
     out = console()
-    for group in dict.fromkeys(e.group for e, _, _ in rows):
-        out.print(f"[bold]{escape(f'{group} themes'.strip())}[/]")
+    sections: dict[str, list[tuple[Text, ...]]] = {}
+    for e, p, note in rows:
+        sections.setdefault(e.group or "Other themes", []).append((
+            Text(f"  {e.name}", "bold"), Text(e.title), Text(f"{p.size / 1e6:.1f} MB", "dim"),
+            Text(note, "yellow" if note.startswith("newer") else "green")))  # fmt: skip
+    # the same columns in all sections, as in the list of those that are here
+    widths = [max((line[i].cell_len for section in sections.values() for line in section), default=0) for i in range(4)]
+    wide = sum(w + 2 for w in widths) <= out.width
+    for heading, section in sections.items():
+        out.print(f"[bold]{escape(heading)}[/]")
         table = Table.grid(padding=(0, 2, 0, 0))
-        for column in ({}, {}, {"justify": "right"}, {}):
-            table.add_column(**column)
-        for e, p, note in (r for r in rows if r[0].group == group):
-            table.add_row(Text(f"  {e.name}", "bold"), Text(e.title), Text(f"{p.size / 1e6:.1f} MB", "dim"),
-                          Text(note, "yellow" if note.startswith("newer") else "green"))  # fmt: skip
+        for i, width in enumerate(widths):
+            table.add_column(width=width if wide and width else None, justify="right" if i == 2 else "left")
+        for line in section:
+            table.add_row(*line)
         out.print(table)
+        out.print()
     out.print(f"[dim]{_count(len(rows), 'theme')}, {sum(p.size for _, p, _ in rows) / 1e6:.0f} MB[/]")
 
 

@@ -139,7 +139,7 @@ themes = "work.*"
 exclude = ["shortcuts", "windows", "apps"]
 
 [[load]]
-origin = "builtin"
+origin = "default"
 exclude = ["panels", "menubar"]
 
 # which parts "retheme save NAME" stores; without a rule, look, panels, menubar and desktop

@@ -344,7 +344,7 @@ def test_problems_in_the_configuration(desktop, capsys):
 
 
 def test_old_commands_say_what_to_use():
-    for old, new in ((["delete", "x"], "remove x"), (["uninstall"], "remove --builtin")):
+    for old, new in ((["delete", "x"], "remove x"), (["uninstall"], "remove --default")):
         with pytest.raises(SystemExit, match=f"retheme {new}$"):
             cli.main(old)
     assert choose.split("a@-1:look") == ("a", "-1", "look") and Ref.parse("a").hash == ""

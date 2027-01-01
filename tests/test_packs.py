@@ -584,7 +584,7 @@ def test_origins_of_before_and_rules_for_them():
         return [o for o in (default, web, file, own) if settings.matching("load", "x", o)]
 
     assert fits(".+:.+") == [default, web, file] and fits("snapshot") == [own]
-    assert fits("builtin") == [default] and fits("imported") == [web, file]
+    assert fits("default") == fits("builtin") == [default] and fits("imported") == [web, file]
     assert fits(r"https://example\.org/.*") == [web] and fits("file:.*") == [file]
     settings = config.Config()
     assert [settings.trusts(o) for o in (default, web, file, own)] == [True, False, False, True]

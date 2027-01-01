@@ -115,6 +115,20 @@ def test_list_is_grouped_by_origin_then_category(desktop, capsys):
             cli.main(["list", "--by", wrong])
 
 
+def test_themes_to_install_have_the_same_columns_in_all_sections(home, capsys):
+    def entry(name, title, group, size):
+        return source.Entry(name, title, group, (source.Pack(name, "a" * 64, "x", "b" * 64, size),))
+
+    some = [entry("a", "A", "Film", 1_000_000), entry("long_name", "With a long title", "Retro", 120_000_000),
+            entry("b", "B", "", 0)]  # fmt: skip
+    show.repository({e.name: e for e in some}, json_=False)
+    lines = [x.rstrip() for x in capsys.readouterr().out.splitlines()]
+    assert [x for x in lines if x and not x.startswith(" ")] == ["Film", "Retro", "Other themes", "3 themes, 121 MB"]
+    a, long, b = (x for x in lines if x.startswith("  "))
+    assert a.index("A") == long.index("With") == b.index("B") and len(a) == len(long) == len(b)
+    assert all(not lines[lines.index(x) - 1] for x in ("Retro", "Other themes", "3 themes, 121 MB"))
+
+
 def test_status_names_what_was_changed(desktop, capsys):
     assert "No theme is loaded" in out(capsys, "status")
     cli.main(["save", "mine:look"])
