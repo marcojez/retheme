@@ -1,4 +1,4 @@
-"""The tiny themes that come with retheme, to put on top of others."""
+"""The tiny themes that are built into retheme, to put on top of others."""
 
 import json
 from dataclasses import replace
@@ -108,7 +108,7 @@ def test_loading_stores_it_but_looking_does_not(desktop, capsys):
         out(capsys, *command)
     assert store.names() == []
     cli.main(["notitle"])
-    assert [(v.name, v.origin) for v in store.every()] == [("notitle", source.TWEAK)]
+    assert [(v.name, v.origin) for v in store.every()] == [("notitle", source.BUILT_IN)]
     cli.main(["notitle"])
     assert len(store.versions("notitle")) == 1
 
@@ -147,12 +147,14 @@ def test_they_are_listed_apart(desktop, capsys):
     own("mine")
     text = out(capsys, "list")
     lines = text.splitlines()
-    at = next(i for i, x in enumerate(lines) if x.startswith("Tweaks"))
-    assert "not themes" in lines[at]
+    at = next(i for i, x in enumerate(lines) if x.startswith("  Tweaks"))
+    assert "on top of a full theme" in lines[at] and lines[at - 1] == "Built into retheme"
     assert [x.split()[0] for x in lines[at + 1 : at + 1 + len(tweaks.TWEAKS)]] == list(tweaks.TWEAKS)
-    assert max(i for i, x in enumerate(lines) if x.split()[0] in ("win95", "mine")) < at
+    assert max(i for i, x in enumerate(lines) if x.strip() and x.split()[0] in ("win95", "mine")) < at
     data = {x["name"]: x for x in json.loads(out(capsys, "list", "--json"))}
     assert data["notitle"]["tweak"] and not data["win95"]["tweak"]
+    first = out(capsys, "show", "notitle").splitlines()[0]
+    assert "built into retheme" in first and "a tweak" in first
 
 
 def test_they_are_not_themes_to_start_with(desktop, capsys):
@@ -163,7 +165,7 @@ def test_they_are_not_themes_to_start_with(desktop, capsys):
 
 def test_they_cannot_be_changed_removed_or_installed(desktop):
     for _ in range(2):  # before it is stored, and after
-        assert "comes with retheme" in refused("save", "notitle:look.titlebars")
+        assert "built into retheme" in refused("save", "notitle:look.titlebars")
         assert "cannot be removed" in refused("remove", "notitle")
         assert "nothing to install" in refused("install", "notitle@1234")
         assert "update --app" in refused("update", "notitle")
@@ -189,12 +191,12 @@ def test_the_same_one_saved_before_is_the_tweak(desktop, capsys):
     mine = own("notitle", "true")
     assert tweaks.get("notitle").hash == mine.hash
     text = out(capsys, "list")
-    assert text.index("Tweaks") < text.rindex(" notitle ")
+    assert text.index("Saved by you") < text.index("Tweaks") < text.index(" notitle ") < text.index("Built into")
     cli.main(["notitle"])
     assert len(store.versions("notitle")) == 1
     cli.main(["undo"])
     cli.main(["remove", "notitle", "--force"])
-    assert tweaks.get("notitle").origin == source.TWEAK
+    assert tweaks.get("notitle").origin == source.BUILT_IN
 
 
 # ------------------------------------------------------------------ exported
@@ -207,19 +209,19 @@ def test_a_saved_theme_takes_it_along(desktop, tmp_path, home):
     cli.main(["export", "mine", "--file", str(tmp_path / "mine.retheme")])
     store.remove([v.ref for v in store.every()])
     archive.restore(tmp_path / "mine.retheme")
-    assert {v.name: v.origin for v in store.every()} == {"mine": "file:mine.retheme", "notitle": source.TWEAK}
+    assert {v.name: v.origin for v in store.every()} == {"mine": "file:mine.retheme", "notitle": source.BUILT_IN}
     assert not store.follow(store.newest("mine"))[1]
 
 
 def test_one_can_be_exported_by_itself(desktop, tmp_path):
     cli.main(["export", "notitle", "--file", str(tmp_path / "x.retheme")])
     archive.restore(tmp_path / "x.retheme")
-    assert [v.origin for v in store.every()] == [source.TWEAK]
+    assert [v.origin for v in store.every()] == [source.BUILT_IN]
 
 
 def test_a_pack_cannot_take_the_name(desktop, tmp_path):
     """Whatever it says of itself: ``always`` may have the tweak, and trusts it."""
-    false = replace(own("notitle"), origin=source.TWEAK, family=tweaks.get("title").family.replace("title", "notitle"))
+    false = replace(own("notitle"), origin=source.BUILT_IN, family=tweaks.get("title").family.replace("title", "notitle"))
     archive.export([false], tmp_path / "alone.retheme")
     user = Layer("other", {MAXIMIZED: Content(pointer=str(false.ref))})
     store.add(user)
@@ -229,4 +231,4 @@ def test_a_pack_cannot_take_the_name(desktop, tmp_path):
         archive.restore(tmp_path / "alone.retheme")
     archive.restore(tmp_path / "along.retheme")
     assert set(store.names()) == {"other", "notitle-for-other"}
-    assert tweaks.get("notitle").origin == source.TWEAK
+    assert tweaks.get("notitle").origin == source.BUILT_IN

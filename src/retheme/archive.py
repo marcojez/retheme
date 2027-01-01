@@ -644,7 +644,7 @@ def _take_over(v: Layer, origin: str, done: dict[str, str], report: Report) -> s
         here = None
     if here and all(k == n for k, n in done.items()):
         report.kept.append(old.short)
-        if here.origin not in (source.SNAPSHOT, source.TWEAK) and source.is_default(origin):
+        if here.origin not in (source.SNAPSHOT, source.BUILT_IN) and source.is_default(origin):
             store.rewrite(here, origin=origin)
         done[before] = str(old)
         return str(old)

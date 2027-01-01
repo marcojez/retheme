@@ -3,6 +3,13 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## Next
+
+- `retheme list` has your themes by where they are from (default themes, other sources, saved, built into retheme), and then by
+  category (film, retro, modern, tweaks). `--by category,origin` turns that around; `origin`, `category` and `none` work, too.
+- It is also easier to read: the columns are the same in all sections, with an empty line between these.
+- `retheme show` says of a tweak where it is from and that it is a tweak, which are two things.
+
 ## 0.10.0
 
 **Tweaks: small changes that come with retheme**, to put on top of any theme, as in `retheme win95 topmenu notitle`:

@@ -1,4 +1,4 @@
-"""Tweaks: tiny themes that come with retheme itself, to put on top of others: ``retheme win95 notitle``.
+"""Tweaks that are built into retheme: tiny themes to put on top of others, as in ``retheme win95 notitle``.
 
 Each has one part with a setting or two, and no files. That part is all they are for, so naming a tweak is
 like naming its part: the configuration's rules do not take it away, and it wins over ``always``.
@@ -51,7 +51,7 @@ TWEAKS = {
 
 def _made(name: str) -> Layer:
     t = TWEAKS[name]
-    v = Layer(name, {t.part: deepcopy(t.content)}, source.TWEAK, family=f"retheme-{name}")
+    v = Layer(name, {t.part: deepcopy(t.content)}, source.BUILT_IN, family=f"retheme-{name}")
     v.hash = v.digest()
     v.parts[t.part].theme = str(v.ref)
     return v
@@ -59,7 +59,7 @@ def _made(name: str) -> Layer:
 
 def is_one(v: Layer) -> bool:
     """Whether a version is a tweak: one of retheme's, or the same saved by the user."""
-    return v.name in TWEAKS and (v.origin == source.TWEAK or v.hash == _made(v.name).hash)
+    return v.name in TWEAKS and (v.origin == source.BUILT_IN or v.hash == _made(v.name).hash)
 
 
 def get(name: str) -> Layer | None:
@@ -78,5 +78,5 @@ def every() -> list[Layer]:
 
 def keep(v: Layer) -> None:
     """Store ``v``, or the tweak that it is a part of, if that is only here so far."""
-    if v.origin == source.TWEAK and not v.folder:
+    if v.origin == source.BUILT_IN and not v.folder:
         store.add(_made(v.name))

@@ -9,8 +9,8 @@ loaded, is in [layers.md](layers.md).
   and fonts these use.
 - `retheme install` gets packs by name, from an address or from a file. It loads a theme only with `--load`.
 - Plain names mean the packs of [retheme-default-themes](https://github.com/marcojez/retheme-default-themes).
-- Every theme knows its **origin**: where it was installed from, `snapshot` if you saved it, or `retheme` for the
-  [tweaks](layers.md#tweaks) that come with it.
+- Every theme knows its **origin**: where it was installed from, `snapshot` if you saved it, or `retheme` if it is
+  built into it, as some [tweaks](layers.md#tweaks) are.
 - Themes you installed are read-only. Save your changes under a name of your own.
 
 ## Installing

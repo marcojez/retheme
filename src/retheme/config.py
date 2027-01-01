@@ -38,7 +38,7 @@ class Choice:
     def _from(self, origin: str) -> bool:
         if self.origin in WORDS:
             default = source.is_default(origin)
-            return default if self.origin == "builtin" else origin not in (source.SNAPSHOT, source.TWEAK) and not default
+            return default if self.origin == "builtin" else origin not in (source.SNAPSHOT, source.BUILT_IN) and not default
         return self.origin is None or bool(re.fullmatch(self.origin, origin))
 
     def __str__(self) -> str:
@@ -61,7 +61,7 @@ class Config:
     def trusts(self, origin: str) -> bool:
         """Whether a theme is the user's own or from the repository. Those from elsewhere load only
         the usual parts by themselves."""
-        return (origin in (source.SNAPSHOT, source.TWEAK) or source.is_default(origin)
+        return (origin in (source.SNAPSHOT, source.BUILT_IN) or source.is_default(origin)
                 or origin.startswith(self.repository))  # fmt: skip
 
     def chosen(self, action: str, name: str, origin: str, parts: Iterable[str]) -> list[str]:
@@ -248,7 +248,7 @@ _TEXT = r'''# retheme's configuration.
 # Only a part you name on the command line (retheme win95:fonts) wins over these. A theme can be
 # given with a version, too (mine@9c41); without one, it is always the newest.
 #
-# The tweaks that come with retheme are good for this, too ("retheme list" shows them): with
+# The tweaks built into retheme are good for this, too ("retheme list" shows them): with
 # "notitle", maximized windows have no title bar whatever you load, and "retheme win95 title"
 # makes an exception.
 #
