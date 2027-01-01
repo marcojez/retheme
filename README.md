@@ -120,7 +120,7 @@ Elsewhere, look for packages with similar names. Then:
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
-retheme install --all          # downloads all themes (170 MB), but does not switch to any
+retheme install --all          # downloads all themes (180 MB), but does not switch to any
 ```
 
 For just one or two, name them: `retheme install c64 amiga`. Icons and fonts they need come along.
