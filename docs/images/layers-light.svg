@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 952 510" width="952" height="510">
+<text x="10" y="24" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans Mono', monospace" font-size="17" fill="#1f2328" font-weight="600" xml:space="preserve"><tspan fill="#59636e">$ retheme</tspan> <tspan fill="#3b6fb6">nord</tspan> <tspan fill="#a65200">win95:icons</tspan> <tspan fill="#7c4ad9">myfonts</tspan> <tspan fill="#bf3069">topmenu</tspan></text>
+<text x="234" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">colours</text>
+<text x="328" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">title bars</text>
+<text x="422" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">wallpaper</text>
+<text x="516" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">icons</text>
+<text x="610" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">fonts</text>
+<text x="704" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">menus</text>
+<text x="798" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">panels</text>
+<text x="892" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#59636e" text-anchor="middle">shortcuts</text>
+<rect x="1" y="77" width="950" height="52" rx="9" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="12" y="100" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="15" fill="#1f2328" font-weight="600">your desktop</text>
+<text x="12" y="118" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >as it is now</text>
+<rect x="1" y="135" width="950" height="52" rx="9" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="12" y="158" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans Mono', monospace" font-size="15" fill="#1f2328" font-weight="600">nord</text>
+<text x="12" y="176" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >a whole theme</text>
+<rect x="1" y="193" width="950" height="52" rx="9" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="12" y="216" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans Mono', monospace" font-size="15" fill="#1f2328" font-weight="600">win95:icons</text>
+<text x="12" y="234" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >one part of another</text>
+<rect x="1" y="251" width="950" height="52" rx="9" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="12" y="274" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans Mono', monospace" font-size="15" fill="#1f2328" font-weight="600">myfonts</text>
+<text x="12" y="292" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >a small one of yours</text>
+<rect x="1" y="309" width="950" height="52" rx="9" fill="#f6f8fa" stroke="#d1d9e0"/>
+<text x="12" y="332" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Noto Sans Mono', monospace" font-size="15" fill="#1f2328" font-weight="600">topmenu</text>
+<text x="12" y="350" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >a tweak</text>
+<text x="12" y="431" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="16" fill="#1f2328" font-weight="600">What you get</text>
+<rect x="190" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="190" y="142" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<rect x="190" y="200" width="88" height="38" rx="6" fill="none" stroke="#a65200" stroke-opacity="0.45"/>
+<path d="M257.9 214.1l9.9 9.9m0 -9.9l-9.9 9.9" stroke="#a65200" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<path d="M234 180V397" stroke="#3b6fb6" stroke-width="3" fill="none"/><path d="M234 404l-7 -10h14z" fill="#3b6fb6"/>
+<rect x="190" y="406" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<text x="234" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">nord</text>
+<rect x="284" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="284" y="142" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<rect x="284" y="200" width="88" height="38" rx="6" fill="none" stroke="#a65200" stroke-opacity="0.45"/>
+<path d="M351.9 214.1l9.9 9.9m0 -9.9l-9.9 9.9" stroke="#a65200" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<path d="M328 180V397" stroke="#3b6fb6" stroke-width="3" fill="none"/><path d="M328 404l-7 -10h14z" fill="#3b6fb6"/>
+<rect x="284" y="406" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<text x="328" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">nord</text>
+<rect x="378" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="378" y="142" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<rect x="378" y="200" width="88" height="38" rx="6" fill="none" stroke="#a65200" stroke-opacity="0.45"/>
+<path d="M445.9 214.1l9.9 9.9m0 -9.9l-9.9 9.9" stroke="#a65200" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<path d="M422 180V397" stroke="#3b6fb6" stroke-width="3" fill="none"/><path d="M422 404l-7 -10h14z" fill="#3b6fb6"/>
+<rect x="378" y="406" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<text x="422" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">nord</text>
+<rect x="472" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="472" y="142" width="88" height="38" rx="6" fill="#3b6fb6" fill-opacity="0.16" stroke="#3b6fb6" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="472" y="200" width="88" height="38" rx="6" fill="#b35900"/>
+<path d="M516 238V397" stroke="#b35900" stroke-width="3" fill="none"/><path d="M516 404l-7 -10h14z" fill="#b35900"/>
+<rect x="472" y="406" width="88" height="38" rx="6" fill="#b35900"/>
+<text x="516" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">win95</text>
+<rect x="566" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="566" y="142" width="88" height="38" rx="6" fill="#3b6fb6" fill-opacity="0.16" stroke="#3b6fb6" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="566" y="200" width="88" height="38" rx="6" fill="none" stroke="#a65200" stroke-opacity="0.45"/>
+<path d="M633.9 214.1l9.9 9.9m0 -9.9l-9.9 9.9" stroke="#a65200" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<rect x="566" y="258" width="88" height="38" rx="6" fill="#8250df"/>
+<path d="M610 296V397" stroke="#8250df" stroke-width="3" fill="none"/><path d="M610 404l-7 -10h14z" fill="#8250df"/>
+<rect x="566" y="406" width="88" height="38" rx="6" fill="#8250df"/>
+<text x="610" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">myfonts</text>
+<rect x="660" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="660" y="142" width="88" height="38" rx="6" fill="#3b6fb6" fill-opacity="0.16" stroke="#3b6fb6" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="660" y="200" width="88" height="38" rx="6" fill="none" stroke="#a65200" stroke-opacity="0.45"/>
+<path d="M727.9 214.1l9.9 9.9m0 -9.9l-9.9 9.9" stroke="#a65200" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<rect x="660" y="316" width="88" height="38" rx="6" fill="#bf3069"/>
+<path d="M704 354V397" stroke="#bf3069" stroke-width="3" fill="none"/><path d="M704 404l-7 -10h14z" fill="#bf3069"/>
+<rect x="660" y="406" width="88" height="38" rx="6" fill="#bf3069"/>
+<text x="704" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">topmenu</text>
+<rect x="754" y="84" width="88" height="38" rx="6" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<rect x="754" y="142" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<rect x="754" y="200" width="88" height="38" rx="6" fill="none" stroke="#a65200" stroke-opacity="0.45"/>
+<path d="M821.9 214.1l9.9 9.9m0 -9.9l-9.9 9.9" stroke="#a65200" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<path d="M798 180V397" stroke="#3b6fb6" stroke-width="3" fill="none"/><path d="M798 404l-7 -10h14z" fill="#3b6fb6"/>
+<rect x="754" y="406" width="88" height="38" rx="6" fill="#3b6fb6"/>
+<text x="798" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">nord</text>
+<rect x="848" y="84" width="88" height="38" rx="6" fill="#6e7781"/>
+<path d="M892 122V397" stroke="#6e7781" stroke-width="3" fill="none"/><path d="M892 404l-7 -10h14z" fill="#6e7781"/>
+<rect x="848" y="406" width="88" height="38" rx="6" fill="#6e7781"/>
+<text x="892" y="430" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#ffffff" text-anchor="middle" font-weight="600">as it was</text>
+<rect x="190" y="489" width="26" height="16" rx="3" fill="#6e7781" fill-opacity="0.16" stroke="#59636e" stroke-opacity="0.6" stroke-dasharray="4 3"/>
+<text x="225" y="502" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >covered by a theme that comes later</text>
+<rect x="520" y="489" width="26" height="16" rx="3" fill="none" stroke="#59636e" stroke-opacity="0.45"/>
+<path d="M529.5 493.5l7.0 7.0m0 -7.0l-7.0 7.0" stroke="#59636e" stroke-opacity="0.8" stroke-width="2" stroke-linecap="round"/>
+<text x="555" y="502" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e" >left out, as only the icons were asked for</text>
+</svg>
