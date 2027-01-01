@@ -315,14 +315,20 @@ The newest version of each theme is also in KDE's folders all the time, as now. 
 there when they are loaded, and taken away when nothing uses them. Fonts stay: Plasma only knows
 those that were there when it started.
 
-**Konsole's two files have no version in their names**, and get the content of the version that is
-loaded. Open windows only know the profiles that were there when they started, so with a new name they
-would stop following a theme after each update. Tested with Konsole 26.08:
+**Konsole has one profile for all themes**, `Retheme.profile`, with its colours in `Retheme.colorscheme`. Both get the
+content of the theme that is loaded (`store.share_profile`). Konsole lists every profile in its menus, and open
+windows only know those that were there when they started, so one for each theme would fill the menus and still miss
+what is installed later. Tested with Konsole 26.08:
 
-- Changing to a known profile from another one reads its colours from the file again, but not its font.
-- So open windows get an updated theme's colours. If the update changed the terminal's font, they keep
-  the old one until reopened.
-- If the profile is in use already, retheme sets another one for a moment.
+- Changing to a known profile from another one reads its colours from the file again, but not its font. So open
+  terminals follow with their colours, and get the font once they are opened again. retheme says so.
+- A theme still brings a profile with a name of its own, such as `Retheme-win95.profile`, and that name is in its
+  settings. It stays in the theme's folder. `capture` and `plan` show it in place of the shared one's, which notes
+  whose copy it is (`[Retheme] Profile=`). So packs, saved themes and undo steps are as they were.
+- The colours of each theme are in Konsole's folder as well, for profiles of one's own. They have no version in their
+  names: the newest wins.
+- Until 0.11, each installed theme had its profile there. The first command of a newer version takes them out
+  (`migrate._one_profile`), except one that a profile of the user's is made from.
 
 ## Exporting and importing
 

@@ -43,4 +43,4 @@ def install(name: str, changed: dict[str, bytes] | None = None) -> tuple[Layer, 
     return store.put(theme(name), files(name) | (changed or {}))
 
 
-NEW_PROFILE = {"data/konsole/Retheme-win95.profile": b"[General]\nName=New\n"}
+NEW_PROFILE = {"data/konsole/Retheme-win95.profile": b"[Appearance]\nFont=New,9\n\n[General]\nName=New\n"}

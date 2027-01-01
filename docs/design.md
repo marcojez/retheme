@@ -92,9 +92,12 @@ How the default themes are drawn, and what that has to work around, is in
 - KWin and Plasma see a font only if it was installed before they started. After the first
   installation, log in again if a title bar or the clock shows the wrong font.
 - plasmashell's own text ignores font changes until restarted, hence the restart.
-- Konsole reads its default profile when it starts. Open tabs, windows (for new tabs) and the
-  terminal panels of Dolphin and Kate are told over D-Bus, unless the user chose their profile
-  (`switch._terminals`). They only know the profiles that existed when they started.
+- Konsole reads its profiles when it starts, lists all of them in its menus, and cannot hide any. So there is one
+  for all themes, with changing content (`konsole.py`, [Files](layers.md#files)). Open tabs, windows (for new tabs)
+  and the terminal panels of Dolphin and Kate are told over D-Bus, unless the user chose their profile
+  (`switch._terminals`).
+- Konsole keeps the colours of a profile as long as any tab has it. To have them read again, all tabs take its
+  built-in profile for a moment, and only then the one they had. Its font is read once, when Konsole starts.
 - Programs load a widget style again only if its name changes. Two Kvantum themes are both
   called `kvantum`, so the style is Fusion for half a second in between.
 - When the Global Menu widget comes or goes, Plasma changes the list of modules that GTK programs load. They cannot

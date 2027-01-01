@@ -56,13 +56,13 @@ def test_names_and_texts_mention_the_version(home):
             if b"Retheme-" + name.encode() in content and "konsole" not in str(path):
                 assert f"-{v.hash[:7]}".encode() in content, path
         assert lacking(store.follow(v)[0]) == [] or all(
-            "font" in x or "icon" in x or "pointer" in x for x in lacking(v))  # fmt: skip
+            "font" in x or "icon" in x or "pointer" in x for x in lacking(store.follow(v)[0]))  # fmt: skip
 
 
 def test_an_update_goes_beside_the_version_in_use(home, monkeypatch, complete):
     old, _ = packs.install("win95")
     cli.main(["win95"])
-    profile = home / ".local/share/konsole/Retheme-win95.profile"
+    profile = home / ".local/share/konsole/Retheme.profile"
     before = profile.read_text()
     new, _ = packs.install("win95", packs.NEW_PROFILE)
     schemes = lambda: {p.name for p in (home / ".local/share/color-schemes").iterdir()}  # noqa: E731
@@ -77,7 +77,7 @@ def test_an_update_goes_beside_the_version_in_use(home, monkeypatch, complete):
 
 
 def test_never_replaces_a_foreign_file(home):
-    theirs = home / ".local/share/konsole/Retheme-grid.profile"
+    theirs = home / ".local/share/konsole/Retheme-grid.colorscheme"
     theirs.parent.mkdir(parents=True)
     theirs.write_text("mine")
     with pytest.raises(store.StoreError, match="not retheme's"):

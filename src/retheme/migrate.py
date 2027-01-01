@@ -3,6 +3,8 @@
 There, a snapshot was a folder ``snapshots/NAME`` that saving replaced, and the files of
 retheme's own themes had no version in their names. All become versions of themes. The
 snapshots' folders are kept aside, as ``old-snapshots``, until ``retheme clean``.
+
+And what 0.11 kept: a Konsole profile for each theme (``_one_profile``).
 """
 
 from __future__ import annotations
@@ -12,8 +14,9 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from retheme import config, paths, state, store
-from retheme.layers import OLD_FILE, UNKNOWN_THEN, Content, Layer, capture, digest
+from retheme import config, konsole, paths, state, store
+from retheme.kconfig import KFile
+from retheme.layers import OLD_FILE, UNKNOWN_THEN, Content, Layer, Ref, capture, digest
 from retheme.parts import PARTS, within
 
 
@@ -62,7 +65,43 @@ def run() -> list[str]:
         out.append(f"Your snapshots are themes now: {', '.join(names)}. They load the same parts "
                    f"as before, and Kate's, VS Code's and Alt+Tab's looks, which themes change now. "
                    f"{config.file()} can change that")  # fmt: skip
-    return out
+    return out + _one_profile()
+
+
+def _one_profile() -> list[str]:
+    """Before 0.12, every installed theme had its profile in Konsole's folder, and so in its menus. Take
+    them out, and have the one in use as that for all themes."""
+    files = {f"{konsole.FOLDER}{f.name}" for f in paths.place(konsole.FOLDER + "x").parent.glob("*.profile")}
+    entries = store.register() if files - set(konsole.SHARED) else {}
+    old: dict[str, list[Layer]] = {}
+    for name in files & entries.keys() - set(konsole.SHARED):
+        found = [v for text in entries[name] if (v := store.get(Ref.parse(text)))]
+        if not found or any(name == f"{konsole.FOLDER}{v.value(konsole.FILE, *konsole.DEFAULT)}" for v in found):
+            old[name] = found
+    for name in files - entries.keys():  # a profile of the user's may be made from a theme's
+        old.pop(konsole.FOLDER + Path(KFile.read(paths.place(name)).get("General", "Parent") or "").name, None)
+    if not old:
+        return []
+    settings = KFile.read(paths.config() / konsole.FILE)
+    default = settings.get(*konsole.DEFAULT) or ""
+    if found := old.get(konsole.FOLDER + default):
+        now = state.loaded().get(konsole.PART)
+        v = max(found, key=lambda v: (str(v.ref) == now, store.age(v.date)))
+        try:
+            store.use_profile(v.ref, default)
+        except store.StoreError:
+            return []  # there is a profile of that name: loading a theme says so
+        settings.set(*konsole.DEFAULT, konsole.PROFILE)
+        settings.write(paths.config() / konsole.FILE)
+    for file in konsole.PANELS:  # these follow Konsole if they have no default of their own
+        content = KFile.read(paths.config() / file)
+        if konsole.FOLDER + (content.get(*konsole.DEFAULT) or "") in old:
+            content.set(*konsole.DEFAULT, None)
+            content.drop_empty(konsole.DEFAULT[0])
+            content.write(paths.config() / file)
+    store.delete(map(paths.place, old))
+    store.set_register({n: owners for n, owners in store.register().items() if n not in old})
+    return [f"Konsole has one profile for all themes now, “{konsole.NAME}”, in place of one for each"]
 
 
 def _complete(layer: Layer) -> None:

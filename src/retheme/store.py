@@ -22,7 +22,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from retheme import assets, paths, source, state
+from retheme import assets, konsole, paths, source, state
 from retheme.kconfig import write_atomic
 from retheme.layers import FILE, Change, Content, Layer, Ref, capture, digest, placed, stored, with_pictures
 from retheme.parts import MAXIMIZED, expand, phrase
@@ -382,7 +382,8 @@ def reasons(always: Iterable[Ref] = ()) -> dict[Ref, list[str]]:
 def remove(refs: Iterable[Ref]) -> None:
     """Delete versions, and their files in KDE's folders. Icons and fonts that packs brought go, too,
     when nothing uses them any more."""
-    refs = list(refs)
+    refs, profile = list(refs), konsole.own(konsole.PROFILE)
+    shared = [Ref.parse(r) for r in register().get(konsole.SHARED[0], ())] if konsole.in_use() else []
     for ref in refs:
         _unplace(ref, fonts=True)
         folder = paths.themes() / ref.name / ref.hash
@@ -392,6 +393,8 @@ def remove(refs: Iterable[Ref]) -> None:
         back = newest(ref.name)
         if back and back.assets:
             place(back)
+            if ref in shared:
+                use_profile(back.ref, str(profile))  # new terminals would have no colours
     _take_back(refs)
 
 
@@ -512,16 +515,66 @@ def _is_font(name: str) -> bool:
     return name.startswith(("data/fonts/", "config/fontconfig/"))
 
 
-def place(v: Layer, terminal: bool = False) -> set[str]:
-    """Copy a version's files to where KDE finds them, and return those that changed.
-    ``terminal``: its Konsole profile is about to be used. All versions share that name."""
+def _refuse_foreign(names: Iterable[str], entries: Mapping[str, list[str]]) -> None:
+    for name in names:
+        if name not in entries and paths.place(name).exists():
+            raise StoreError(f"{paths.place(name)} exists and is not retheme's; nothing was changed")
+
+
+def _profile(v: Layer, name: str) -> Path | None:
+    """The Konsole profile that a version brings, in the version's folder."""
+    full = f"{konsole.FOLDER}{name}"
+    here = v.folder and any(paths.local(n, v.hash) == full for n in v.assets)
+    return paths.place(full, placed(Path(str(v.folder)))) if here else None
+
+
+def _shares(layer: Layer) -> tuple[Layer, Path] | None:
+    """The version whose Konsole profile ``layer`` (followed) has, and the file. None if it is not a theme's."""
+    name = layer.value(konsole.FILE, *konsole.DEFAULT)
+    for text in layer.parts[konsole.PART].uses if name and konsole.PART in layer.parts else ():
+        v = get(Ref.parse(text))
+        if v and (file := _profile(v, str(name))):
+            return v, file
+    return None
+
+
+def share_profile(layer: Layer) -> set[str] | None:
+    """Give the one Konsole profile for all themes the content that ``layer`` (followed) wants, and return
+    which files changed. None if it has no theme's profile."""
+    found = _shares(layer)
+    return _share(*found) if found else None
+
+
+def use_profile(ref: Ref, name: str) -> None:
+    """The same, for the profile that a version calls so, if it has one."""
+    v = get(ref)
+    if v and (file := _profile(v, name)):
+        _share(v, file)
+
+
+def _share(v: Layer, file: Path) -> set[str]:
+    entries, changed = register(), set()
+    _refuse_foreign(konsole.SHARED, entries)
+    set_register(entries | {name: [str(v.ref)] for name in konsole.SHARED})
+    for name, content in konsole.copies(file).items():
+        target = paths.place(name)
+        if content is None:
+            target.unlink(missing_ok=True)
+        elif not target.exists() or target.read_bytes() != content:
+            write_atomic(target, content)
+            changed.add(name)
+    return changed
+
+
+def place(v: Layer) -> set[str]:
+    """Copy a version's files to where KDE finds them, and return those that changed. Not its Konsole
+    profile (``share_profile``)."""
     if not v.assets or not v.folder:
         return set()
     entries = register()
-    where = {paths.local(name, v.hash): name for name in v.assets}
-    for name in where:
-        if name not in entries and paths.place(name).exists():
-            raise StoreError(f"{paths.place(name)} exists and is not retheme's; nothing was changed")
+    left = {*konsole.SHARED, f"{konsole.FOLDER}{v.value(konsole.FILE, *konsole.DEFAULT)}"}
+    where = {n: name for name in v.assets if (n := paths.local(name, v.hash)) not in left}
+    _refuse_foreign(where, entries)
     ref, top = str(v.ref), newest(v.name)
     newer = top is not None and top.hash == v.hash
     others = {r for r in state.loaded().values()
@@ -541,7 +594,7 @@ def place(v: Layer, terminal: bool = False) -> set[str]:
             if paths.VERSION not in plain:  # a name that several versions share
                 if _is_font(name) and (v.baked or not newer):  # a baked theme has a copy of someone's
                     continue
-                if not _is_font(name) and not (terminal or (newer and not others)):
+                if not _is_font(name) and not (newer and not others):
                     continue
         write_atomic(target, content)
         changed.add(name)
@@ -552,11 +605,12 @@ def place(v: Layer, terminal: bool = False) -> set[str]:
 
 def _unplace(ref: Ref, fonts: bool = False) -> None:
     """Take a version's files out of KDE's folders again, unless another version has them, too.
-    Fonts stay as long as the version exists: Plasma only knows those that were there when it
-    started."""
+    Fonts stay as long as the version exists (``fonts``: it is about to go): Plasma only knows those that
+    were there when it started. So does the profile that Konsole uses."""
     entries, gone = register(), []
+    used = konsole.SHARED if konsole.in_use() else ()
     for name, owners in list(entries.items()):
-        if str(ref) in owners and (fonts or not _is_font(name)):
+        if str(ref) in owners and (fonts or not (_is_font(name) or name in used)):
             owners.remove(str(ref))
             if not owners:
                 del entries[name]
@@ -578,17 +632,15 @@ def delete(files: Iterable[Path]) -> None:
 
 
 def provide(layer: Layer) -> set[str]:
-    """Put in place what ``layer`` (followed) needs of retheme's own files."""
+    """Put in place what ``layer`` (followed) needs of retheme's own files. Its Konsole profile comes last
+    (``share_profile``), but must not be in the way of anything."""
     changed: set[str] = set()
-    todo: dict[Ref, bool] = {}
-    for part, content in layer.parts.items():
-        for text in content.uses:
-            ref = Ref.parse(text)
-            todo[ref] = todo.get(ref, False) or part == "look.apps.konsole"
-    for ref, terminal in todo.items():
+    if _shares(layer):
+        _refuse_foreign(konsole.SHARED, register())
+    for ref in dict.fromkeys(Ref.parse(text) for content in layer.parts.values() for text in content.uses):
         v = get(ref)
         if v:
-            changed |= place(v, terminal)
+            changed |= place(v)
     return changed
 
 

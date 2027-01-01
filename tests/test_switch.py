@@ -129,7 +129,7 @@ def test_missing_parts_stop_the_load(desktop, monkeypatch):
 def test_a_setting_that_does_not_stick_is_an_error(desktop, monkeypatch):
     packs.install("win95")
 
-    def meddle(s, changes, restart, reread):
+    def meddle(s, changes, restart, *profile):
         (desktop / ".config/plasmarc").write_text("[Theme]\nname=default\n")
         return []
 
@@ -145,7 +145,7 @@ def test_accent_from_wallpaper_is_off_while_switching(desktop, monkeypatch):
     seen = []
     globals_ = desktop / ".config/kdeglobals"
 
-    def watch(s, changes, restart, reread):
+    def watch(s, changes, restart, *profile):
         seen.append(KFile.read(globals_).get("General", "accentColorFromWallpaper"))
         return []
 
@@ -226,8 +226,8 @@ def test_only_the_current_theme_has_a_variant_for_dolphin(desktop):
 
 
 class FakeTerminal:
-    def __init__(self, profile, known=("Windows 95-inspired", "Apple II-inspired", "House", "Mine")):
-        self.service, self.now, self.known = "org.kde.konsole-1", profile, known
+    def __init__(self, profile, known=("Retheme", "Windows 95-inspired", "House", "Mine")):
+        self.service, self.now, self.known, self.window = "org.kde.konsole-1", profile, known, False
 
     def profile(self):
         return self.now
@@ -247,7 +247,8 @@ def test_open_terminals_follow_unless_the_user_chose_their_profile(desktop, monk
     tabs = [FakeTerminal("House"), FakeTerminal("Mine"), FakeTerminal("Windows 95-inspired")]
     monkeypatch.setattr(live, "terminals", lambda: tabs)
     for name in ("win95", "apple2"):
-        packs.install(name)
+        v, _ = packs.install(name)
+    store.use_profile(v.ref, "Retheme-apple2.profile")
     file = desktop / ".config/konsolerc"
 
     def change(old, new):
@@ -257,22 +258,23 @@ def test_open_terminals_follow_unless_the_user_chose_their_profile(desktop, monk
         switch._terminals([Change("konsolerc", *switch.PROFILE, old, new, "look.apps.konsole")])
         return [t.now for t in tabs]
 
-    assert change(None, "Retheme-apple2.profile") == ["Apple II-inspired", "Mine", "Apple II-inspired"]
+    # (the last one is from before all themes had the same profile)
+    assert change(None, "Retheme.profile") == ["Retheme", "Mine", "Retheme"]
     assert change("Retheme-apple2.profile", None) == ["House", "Mine", "House"]
     assert KFile.read(file).get(*switch.PROFILE) is None
     # the profile has other colours now: only a detour makes an open terminal read them
-    change(None, "Retheme-win95.profile")
+    change(None, "Retheme.profile")
     way = []
     with monkeypatch.context() as patch:
         patch.setattr(FakeTerminal, "set_profile",
                       lambda t, n: way.append((t.now, n)) or n != "Integriert")  # fmt: skip
         patch.setattr(switch, "_profile_names", lambda file, built_in=False: (
-            ["Integriert", "Built-in"] if built_in else ["Windows 95-inspired"]))  # fmt: skip
+            ["Integriert", "Built-in"] if built_in else ["Retheme"]))  # fmt: skip
         switch._terminals([], reread=True)
-    assert [n for _, n in way] == ["Integriert", "Built-in", "Windows 95-inspired"] * 2
-    tabs[:] = [FakeTerminal("House", known=("House",))]  # opened before the theme was installed
+    assert [n for _, n in way] == ["Integriert", "Built-in"] * 2 + ["Retheme"] * 2, "all let go of it first"
+    tabs[:] = [FakeTerminal("House", known=("House",))]  # opened before a theme was ever loaded
     with pytest.raises(live.BusError, match="until reopened"):
-        change(None, "Retheme-win95.profile")
+        change(None, "Retheme.profile")
 
 
 def test_name_of_konsoles_built_in_profile(monkeypatch):
