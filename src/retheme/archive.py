@@ -26,7 +26,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 
-from retheme import assets, bake, paths, source, store
+from retheme import assets, bake, paths, source, store, tweaks
 from retheme.choose import NAME
 from retheme.layers import OLD_FILE, Content, Layer, Ref, stored
 from retheme.parts import DOLPHIN, MAXIMIZED, SAVED, expand
@@ -613,8 +613,10 @@ def _rename(versions: list[Layer], main: list[Layer], name: str | None, report: 
         asked = any(v is m for m in main)
         if asked and name:
             v.name = name
-        here = store.newest(v.name)
-        if here is None or store.same(here, v):
+        # only what has the same content is a tweak, whatever the pack says of itself
+        tweak = tweaks.get(v.name)
+        here = tweak or store.newest(v.name)
+        if here is None or (v.hash == here.hash or store.get(v.ref) if tweak else store.same(here, v)):
             continue
         if asked:
             raise ArchiveError(f"there is another theme called {v.name} ({source.words(here.origin)}); "
@@ -634,13 +636,15 @@ def _take_over(v: Layer, origin: str, done: dict[str, str], report: Report) -> s
     for content in v.parts.values():
         content.pointer = done.get(content.pointer, content.pointer)
         content.uses = [done.get(u, u) for u in content.uses]
+    if (tweak := tweaks.get(v.name)) and tweak.hash == v.hash:
+        tweaks.keep(tweak)
     here = store.get(old)
     if here and store.damage(here):  # what is in the pack is whole
         shutil.rmtree(here.folder or "", ignore_errors=True)
         here = None
     if here and all(k == n for k, n in done.items()):
         report.kept.append(old.short)
-        if here.origin != source.SNAPSHOT and source.is_default(origin):
+        if here.origin not in (source.SNAPSHOT, source.TWEAK) and source.is_default(origin):
             store.rewrite(here, origin=origin)
         done[before] = str(old)
         return str(old)

@@ -6,7 +6,7 @@ What a theme is, and the rules for loading, saving, versions and exchange. How t
 ## In short
 
 - There are only **themes**. Each says where it came from: `snapshot`, or the address or file it was
-  [installed from](packs.md).
+  [installed from](packs.md). A few tiny ones, the [tweaks](#tweaks), come with retheme itself.
 - A theme is a table of **parts** (`look.icons`, `menubar`, …). Loading it leaves the parts it does not
   have as they are.
 - Themes are **layered**: `retheme macintosh topmenu win95:look.icons`. For each part, the last
@@ -128,7 +128,7 @@ of `win95` is at the user's own risk.
 
 ```toml
 # always goes on top
-always = ["topmenu"]
+always = ["topmenu", "myfonts"]
 
 # paths for the part "extra" (0.1's file extra-paths is still read)
 extra = ["~/.config/starship.toml"]
@@ -170,7 +170,7 @@ are; `always = ["myfonts"]` brings back particular ones.
 ```sh
 retheme save mydesk                 # the parts in the configuration
 retheme save mydesk:all             # everything, as a backup
-retheme save topmenu:menubar        # a partial theme, to put on top of others
+retheme save myfonts:look.fonts     # a partial theme, to put on top of others
 ```
 
 A part that is still as a loaded theme set it is stored as a pointer to that theme's version, any
@@ -199,6 +199,21 @@ name, title and date are not in it.
 **Installed themes.** `retheme update` adds the newer version next to the one you have, which stays
 until `retheme clean`. The default repository keeps all versions it published, so `retheme install
 amiga@7c05` gets an older one again.
+
+## Tweaks
+
+`notitle` and `title`, `topmenu` and `windowmenu`, `leftbuttons` and `rightbuttons`: changes of one part each, which
+make sense on top of any theme. They are in `tweaks.py`, in pairs, so that each can be taken back without loading the
+theme again. Only settings belong there: what needs files or is a matter of taste is a theme.
+
+- They are themes like the others, with the origin `retheme`. Loading or exporting one stores it, so undo steps,
+  saved themes and packs can depend on its version. Looking at one does not.
+- Naming a tweak is like naming its part: rules in the configuration do not take it away, and it wins over
+  `always`. So with `always = ["notitle"]`, `retheme win95 title` is an exception.
+- `retheme list` shows them apart from the themes, as they are no looks.
+- They cannot be changed or removed. A theme the user saved under the name of one takes its place, unless it has the
+  same hash: then it is the tweak.
+- A theme in a pack is a tweak only if its hash says so. Another with the name of one gets a new name, or is refused.
 
 ## Dependencies
 

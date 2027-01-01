@@ -196,18 +196,37 @@ whole tree. To ask for more or less when saving, name the parts:
 
 ```sh
 retheme save backup:all           # everything
-retheme save topmenu:menubar      # a small theme with only the menus' place…
-retheme win95 topmenu             # …to put on top of others
+retheme save myfonts:look.fonts   # a small theme with only your fonts…
+retheme win95 myfonts             # …to put on top of others
 ```
+
+### Tweaks
+
+Some small changes are good with any theme, so they come with retheme. Put them on top like a theme, one or several:
+
+```sh
+retheme win95 topmenu notitle
+```
+
+| Tweak | Its opposite | What it changes |
+|---|---|---|
+| `notitle` | `title` | maximized windows have no title bar, or have one |
+| `topmenu` | `windowmenu` | programs' menus are at the top of the screen, or in their windows |
+| `leftbuttons` | `rightbuttons` | close, minimize and maximize are on the left, or on the right |
+
+By itself, `retheme notitle` changes only that and keeps the theme you have. To have one with every theme, add it to
+`always` ([below](#make-it-yours)). If you saved a theme with one of these names, the name stays yours.
+
+Without a title bar, a maximized window has no buttons either: `Meta+PgUp` makes it smaller again, and `Alt+F4` closes it.
 
 ### Make it yours
 
 `~/.config/retheme/config.toml` says what a plain `retheme NAME` or `retheme save NAME` does. It's there
 after the first theme you install, with every setting explained. For example, to keep your own panels
-with the default themes, and one of your themes on top of everything:
+with the default themes, and one of your themes and a tweak on top of everything:
 
 ```toml
-always = ["myfonts"]
+always = ["myfonts", "notitle"]
 
 [[load]]
 origin = "builtin"

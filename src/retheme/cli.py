@@ -8,9 +8,10 @@ import sys
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-from retheme import __version__, choose, config, live, paths, source, state, store, zoom
+from retheme import __version__, choose, config, live, paths, shortcuts, source, state, store, tweaks, zoom
 from retheme.layers import Layer, Ref, plan, plan_files, plan_menu
 from retheme.live import BusError
+from retheme.kconfig import KFile
 from retheme.parts import DOLPHIN, SAVED, expand, phrase
 
 COMMANDS = ("list", "status", "show", "versions", "deps", "diff", "check", "load", "save", "undo",
@@ -117,6 +118,8 @@ def cmd_load(args: argparse.Namespace) -> None:
     if args.dry_run:
         _dry_run(s, chosen)
         return
+    for c in chosen:
+        tweaks.keep(c.layer)
     try:
         result = load(s, force=args.force, restart=not args.keep_shell,
                       trouble=[t for c in chosen for t in c.trouble])  # fmt: skip
@@ -143,7 +146,20 @@ def cmd_load(args: argparse.Namespace) -> None:
               "window, load the theme again afterwards.")  # fmt: skip
     if result.new_fonts:
         print("Its fonts are new here: programs that are open show other ones until you open them again.")
+    if any(c.layer.name == tweaks.NO_TITLE and c.layer.parts for c in chosen[:len(args.names)]):
+        print(f"Windows have no title bar from the next time you maximize them, so no buttons either{_keys()}")
     print(f"Loaded {s.title} ({len(result.changes)} settings changed). Back: retheme undo")
+
+
+def _keys() -> str:
+    """What does the work of a maximized window's buttons."""
+    file = KFile.read(paths.config() / "kglobalshortcutsrc")
+    keys = []
+    for action, usual, does in (("Window Maximize", "Meta+PgUp", "makes one smaller again"),
+                                ("Window Close", "Alt+F4", "closes it")):  # fmt: skip
+        own = shortcuts.active(file.get("kwin", action) or f"{usual},{usual},")
+        keys += [f"{own[0]} {does}"] if own else []
+    return f": {', '.join(keys)}" if keys else ""
 
 
 def _gone(args: argparse.Namespace) -> None:
@@ -196,6 +212,8 @@ def _new_name(name: str) -> str:
     if not choose.NAME.fullmatch(name) or name in COMMANDS or name in GONE:
         raise SystemExit(f"retheme: {name!r} cannot be a theme's name")
     here = store.newest(name)
+    if tweaks.get(name) and not (here and here.origin == source.SNAPSHOT):
+        raise SystemExit(f"retheme: {name} is a tweak that comes with retheme and cannot be changed; pick another name")
     if (here and here.origin != source.SNAPSHOT) or (not here and name in source.known()):
         what = f"was installed ({source.words(here.origin)})" if here else "is a default theme"
         raise SystemExit(f"retheme: {name} {what} and cannot be changed; pick another name")
@@ -248,6 +266,8 @@ def cmd_remove(args: argparse.Namespace) -> None:
             raise SystemExit(f"retheme: only whole themes can be removed; for a theme without "
                              f"some parts: retheme {name}:-{parts}, then save it")  # fmt: skip
         first = choose.find(name, version)
+        if first.origin == source.TWEAK:
+            raise SystemExit(f"retheme: {name} comes with retheme, so it cannot be removed")
         refs += [first.ref] if version is not None else [v.ref for v in store.versions(name)]
     needed = {r: [w for w in who if w not in {x.short for x in refs}] for r, who in
               store.reasons(compare.always_refs(config.read())).items() if r in refs}  # fmt: skip
@@ -387,6 +407,8 @@ def cmd_export(args: argparse.Namespace) -> None:
     names, target = list(args.names), args.file
     if target is None and len(names) > 1 and _is_target(names[-1]):
         target = names.pop()  # as in "export mine FOLDER"
+    for text in names:
+        tweaks.keep(_version(text))
     chosen = [_version(n) for n in names]
     if len(chosen) > 1 and (target is None or Path(target).is_dir()):
         raise SystemExit("retheme: name the file for these themes: --file PACK.tar.gz")
@@ -447,6 +469,10 @@ def cmd_install(args: argparse.Namespace) -> None:
             raise SystemExit(2)
         return
 
+    for wanted in args.sources:
+        if _is_tweak(tweak := wanted.partition("@")[0]):
+            raise SystemExit(f"retheme: {tweak} comes with retheme, there is nothing to install: retheme {tweak}")
+
     def work(fetcher) -> None:
         for wanted in args.sources:
             fetcher.get(wanted, name)
@@ -456,6 +482,12 @@ def cmd_install(args: argparse.Namespace) -> None:
     found = _fetch(args, work, load=args.load)
     if args.load:
         main(["load", *(_plain_name(ref) for ref in dict.fromkeys(found))])
+
+
+def _is_tweak(name: str) -> bool:
+    """Whether that is one of retheme's, and none that the user saved."""
+    v = tweaks.get(name)
+    return v is not None and v.origin == source.TWEAK
 
 
 def _plain_name(ref: Ref) -> str:
@@ -491,6 +523,10 @@ def cmd_update(args: argparse.Namespace) -> None:
 
 
 def _update_themes(args: argparse.Namespace) -> None:
+    for name in args.names:
+        if _is_tweak(name):
+            raise SystemExit(f"retheme: {name} comes with retheme, so it gets newer with it: retheme update --app")
+
     def work(fetcher) -> None:
         names = args.names or [n for n in store.names() if (v := store.newest(n))
                                and source.is_address(v.origin)]  # fmt: skip
@@ -502,7 +538,7 @@ def _update_themes(args: argparse.Namespace) -> None:
 
 
 def _free_name(name: str) -> str:
-    if not choose.NAME.fullmatch(name) or name in COMMANDS or name in GONE:
+    if not choose.NAME.fullmatch(name) or name in COMMANDS or name in GONE or tweaks.get(name):
         raise SystemExit(f"retheme: {name!r} cannot be a theme's name")
     return name
 
@@ -576,7 +612,7 @@ def _tell(first: str, lists) -> None:
 # ------------------------------------------------------------------ the command line
 
 ABOUT = {
-    "list": "list all themes; * marks the one in use",
+    "list": "list all themes, and the tweaks for them; * marks the theme in use",
     "status": "show which part of the desktop came from which theme, and what changed since",
     "show": "show what is in a theme, and where it is from",
     "versions": "list the versions of a theme, and what changed in each",

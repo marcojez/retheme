@@ -3,6 +3,17 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## Next
+
+**Tweaks: small changes that come with retheme**, to put on top of any theme, as in `retheme win95 topmenu notitle`:
+
+- `notitle` and `title`: whether maximized windows have a title bar.
+- `topmenu` and `windowmenu`: programs' menus at the top of the screen, or in their windows.
+- `leftbuttons` and `rightbuttons`: the side of the title bar that has close, minimize and maximize.
+- `retheme list` shows them below your themes. Nothing needs to be installed, and `retheme notitle` alone keeps the theme you have.
+- `always = ["notitle"]` in the configuration has one with every theme; `retheme win95 title` is then an exception.
+- If you saved a theme with one of these names, the name stays yours. For new ones, pick another.
+
 ## 0.9.0
 
 **The clock in a panel is as large as the text around it**, on every screen, in themes that say how large that is:

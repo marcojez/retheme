@@ -16,7 +16,7 @@ from rich.text import Text
 from rich.tree import Tree
 
 from retheme import (
-    assets, choose, compare, config, jsonc, layout, live, paths, personal, source, state, store, switch, zoom,
+    assets, choose, compare, config, jsonc, layout, live, paths, personal, source, state, store, switch, tweaks, zoom,
 )  # fmt: skip
 from retheme.layers import Change, Layer, Ref, image_file
 from retheme.parts import (
@@ -220,7 +220,7 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
     if v.title not in ("", v.name):
         head.append(f"  {v.title}", "not bold")
     facts = [source.words(v.origin), when(v.date)]
-    have = [x.hash for x in store.versions(v.name)]
+    have = [x.hash for x in store.versions(v.name)] or [v.hash]
     place = have.index(v.hash) if v.hash in have else 0
     facts.append("the only version" if len(have) == 1 else f"newest of {len(have)} versions"
                  if not place else f"{_count(place, 'version')} before the newest")  # fmt: skip
@@ -257,6 +257,10 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
 # ------------------------------------------------------------------ list
 
 
+TWEAKS = "Tweaks"
+TWEAKS_ARE = ": not themes, but one change each, to put on top of a theme: retheme THEME notitle"
+
+
 def themes(*, json_: bool) -> None:
     have = assets.font_files()
     used: dict[str, list[str]] = {}
@@ -267,26 +271,28 @@ def themes(*, json_: bool) -> None:
     for name, about in known.items():
         if (found := here.get(name)) and source.is_default(found[0].origin):
             rows.append((f"{about.group} themes", found[0], len(found)))
-    listed = {v.name for _, v, _ in rows}
+    small = {v.name: v for v in tweaks.every()}
+    listed = {v.name for _, v, _ in rows} | set(small)
     for name, found in here.items():
         if name not in listed:
             origin = found[0].origin
             heading = ("Default themes" if source.is_default(origin) else "Saved by you"
                        if origin == source.SNAPSHOT else f"Installed {source.words(origin)}")  # fmt: skip
             rows.append((heading, found[0], len(found)))
+    rows += [(TWEAKS, v, len(here.get(name, [v]))) for name, v in small.items()]
     wrong = {v.name: [t for t in _quick(v, have) if t.kind != "note"] for _, v, _ in rows}
     if json_:
         as_json([{
             "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
             "versions": n, "parts": list(v.parts), "in_use": used.get(v.name, []),
-            "problems": [vars(t) for t in wrong[v.name]],
+            "problems": [vars(t) for t in wrong[v.name]], "tweak": v.name in small,
         } for _, v, n in rows])  # fmt: skip
         return
     out = console()
-    if not here:
+    if not set(here) - set(small):
         out.print("There are no themes here yet. To see what there is: retheme install --list")
     for heading in dict.fromkeys(h for h, _, _ in rows):
-        out.print(f"[bold]{escape(heading)}[/]")
+        out.print(f"[bold]{escape(heading)}[/]" + (f"[dim]{TWEAKS_ARE}[/]" if heading == TWEAKS else ""))
         table = Table.grid(padding=(0, 2, 0, 0))
         for _, v, number in (r for r in rows if r[0] == heading):
             mark = "*" if v.name == state.current() else "+" if v.name in used else " "
@@ -294,15 +300,16 @@ def themes(*, json_: bool) -> None:
             if wrong[v.name]:
                 kind = min(wrong[v.name], key=lambda t: list(SIGNS).index(t.kind)).kind
                 note = Text(f"{SIGNS[kind][0]} {_sum(wrong[v.name])}", SIGNS[kind][1])
-            more = v.title if source.is_default(v.origin) else phrase(v.parts)
+            more = (tweaks.TWEAKS[v.name].about if heading == TWEAKS else v.title if source.is_default(v.origin)
+                    else phrase(v.parts))  # fmt: skip
             cells = [Text(f" {mark}", "green bold"), Text(v.name, "bold" if mark != " " else ""),
                      Text(more), note]  # fmt: skip
-            if out.color_system:
+            if out.color_system and heading != TWEAKS:
                 cells.insert(1, strip(store.follow(v)[0]))
             table.add_row(*cells)
         out.print(table)
     if used:
-        others = " · + parts of these are, too" if len(used) > 1 else ""
+        others = " · + parts of these are, too" if set(used) - {state.current()} else ""
         out.print(f"[dim]* in use{others} · more: retheme status, retheme show NAME[/]")
 
 
@@ -411,7 +418,7 @@ def _changes(out: Console, changes: list[Change], most: int = 4) -> None:
 
 
 def versions(name: str, *, json_: bool) -> None:
-    have = store.versions(name)
+    have = store.versions(name) or [choose.find(name)]
     used = {Ref.parse(r) for r in state.loaded().values()}
     why = store.reasons()
     news = []
@@ -607,6 +614,7 @@ def help_names() -> None:
         ("retheme mine:look,-look.fonts", "the look without the fonts"),
         ("retheme mine:-panels", "everything but the panels"),
         ("retheme mine:all", "everything, whatever the configuration says"),
+        ("retheme win95 notitle", "a tweak on top, one of the small changes that come with retheme (retheme list)"),
         ("retheme save small:look.fonts", "a theme with only fonts, to put on top of others"),
         ("retheme save backup:all", "the whole desktop"),
         ("retheme export mine:look", "only the look goes into the file"),
@@ -632,7 +640,7 @@ def configuration() -> None:
     for name in config.extra_paths():
         out.print(f"extra: {_readable(name)}")
     names = store.names()
-    top = {n: v for n in names if (v := store.newest(n))}
+    top = {n: v for n in names if (v := store.newest(n)) and not tweaks.is_one(v)}
     for action, verb in (("load", "Loading"), ("save", "Saving")):
         rules = getattr(settings, action)
         out.print(f"{verb}: " + ("no rules" if not rules else ""))
