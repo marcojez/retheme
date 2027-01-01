@@ -120,7 +120,7 @@ Elsewhere, look for packages with similar names. Then:
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
-retheme install --all          # downloads all themes (180 MB), but does not switch to any
+retheme install --all          # downloads all themes (190 MB), but does not switch to any
 ```
 
 For just one or two, name them: `retheme install c64 amiga`. Icons and fonts they need come along.
@@ -177,6 +177,19 @@ retheme macintosh win95:icons     # System 7 with the icons of Windows 95
 retheme win95 mine:panels         # a theme, but with your own panels
 retheme amiga:-wallpaper,-fonts   # without its wallpaper and its fonts
 ```
+
+You can stack as many as you like. Here, one part of another theme, a small theme with only your fonts and a
+[tweak](#tweaks) go on top of `nord`:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/layers-dark.svg">
+    <img alt="retheme nord win95:icons myfonts topmenu, drawn as rows from top to bottom, below your desktop as it is now. Of each part you get the last one: the colours, title bars, wallpaper and panels of nord, the icons of win95, the fonts of myfonts and the menus of topmenu. The other parts of win95 are left out. Your shortcuts stay as they were, as none of the themes has any" src="docs/images/layers-light.svg">
+  </picture>
+</p>
+
+Read it from top to bottom, in the order of the command: each theme covers the same parts of those before it, and
+what none of them has stays as it is.
 
 | Part | What's in it | `save` keeps it |
 |---|---|---|
