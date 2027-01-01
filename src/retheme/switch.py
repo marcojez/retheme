@@ -11,7 +11,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from retheme import assets, clock, config, favourites, gtk, live, paths, personal, shortcuts, state, store, zoom
+from retheme import (
+    assets, clock, config, favourites, gtk, konsole, live, paths, personal, shortcuts, state, store, zoom,
+)  # fmt: skip
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
@@ -212,7 +214,7 @@ def load(
     if any(t.kind == "error" for t in trouble) and not force:
         raise SwitchError("; ".join(t.text for t in trouble if t.kind == "error"))
     warnings = list(dict.fromkeys(t.text for t in trouble))
-    reread = any(n.startswith("data/konsole/") for n in store.provide(s))
+    store.provide(s)
     new_fonts = _new_fonts(s)
     plasma = live.running(live.PLASMA[0])
     live.write_layout(finish=any(p in s.parts for p in LAYOUT))
@@ -237,6 +239,7 @@ def load(
         files = plan_files(s)
         if ask_kwin:
             edited.pop(SHORTCUTS, None)
+        reread, refont = _share_profile(s, edited)
         follow = _write(s, edited, files)
         written = _written()
         try:
@@ -253,7 +256,7 @@ def load(
 
     if rearrange and present and "look.wallpaper" not in s.parts:
         s = replace(s, parts={**s.parts, "look.wallpaper": Content(wallpapers=present)})
-    warnings += _tell(s, changes, restart and not rearrange, reread)
+    warnings += _tell(s, changes, restart and not rearrange, reread, refont)
     if rearrange and plasma:
         warnings += _check_panels()
     if ask_kwin:
@@ -296,6 +299,19 @@ def _new_fonts(s: Layer) -> bool:
     file = paths.state() / state.LOADED
     last = file.stat().st_mtime if file.exists() else 0
     return any(at > last for at in new.values())
+
+
+def _share_profile(s: Layer, edited: dict[str, KFile]) -> tuple[bool, bool]:
+    """Give Konsole's profile for all themes what this one wants, and name it in the settings about to be
+    written. Returns whether its content is another than before, and whether the font is."""
+    font, changed = konsole.font(), store.share_profile(s)
+    if changed is None:
+        return False, False
+    content = edited.get(konsole.FILE) or KFile.read(paths.config() / konsole.FILE)
+    if content.get(*konsole.DEFAULT) != konsole.PROFILE:
+        content.set(*konsole.DEFAULT, konsole.PROFILE)
+        edited[konsole.FILE] = content
+    return bool(changed), font is not None and font != konsole.font()
 
 
 def _write(s: Layer, edited: dict[str, KFile], files: list[Change]) -> bool:
@@ -433,14 +449,14 @@ def _set_shortcuts(changes: list[Change]) -> list[str]:
     return warnings
 
 
-def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool) -> list[str]:
+def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool, refont: bool) -> list[str]:
     """Have the running desktop pick up the changes; problems come back as warnings.
-    ``reread``: a Konsole profile has other content under the same name."""
+    ``reread``, ``refont``: see :func:`_share_profile`."""
     warnings: list[str] = []
 
-    def attempt(what: str, action, *args) -> None:
+    def attempt(what: str, action, *args):
         try:
-            action(*args)
+            return action(*args)
         except live.BusError as error:
             warnings.append(f"{what}: {error}")
 
@@ -480,12 +496,12 @@ def _tell(s: Layer, changes: list[Change], restart: bool, reread: bool) -> list[
     if "kcminputrc" in by_file:
         attempt("pointer", live.notify_global, live.CURSOR)
     attempt("KWin", live.reconfigure_kwin)
-    if "look.apps.konsole" in s.parts:
-        attempt("terminals", _terminals, changes, reread)
+    if konsole.PART in s.parts and attempt("terminals", _terminals, changes, reread) and refont:
+        warnings.append("open terminals keep the font they started with until they are opened again")
     return warnings
 
 
-PROFILE = ("Desktop Entry", "DefaultProfile")
+PROFILE = konsole.DEFAULT
 
 
 def _profile_names(file: str | None, built_in: bool = False) -> list[str]:
@@ -496,7 +512,7 @@ def _profile_names(file: str | None, built_in: bool = False) -> list[str]:
         found = (KFile.read(Path(d) / "konsolerc").get(*PROFILE) for d in folders if d)
         file = next(filter(None, found), None)
     if file:
-        path = paths.find_data(f"konsole/{file}")
+        path = konsole.find(file)
         name = KFile.read(path).get("General", "Name") if path else None
         return [name or file.removesuffix(".profile")]
     # the built-in one, whose name is translated
@@ -506,30 +522,39 @@ def _profile_names(file: str | None, built_in: bool = False) -> list[str]:
     return list(dict.fromkeys((*names, "Built-in")))
 
 
-def _terminals(changes: list[Change], reread: bool = False) -> None:
+def _terminals(changes: list[Change], reread: bool = False) -> bool:
     """Give open terminals the new default profile, except those with one of the user's
-    choice: neither the previous default nor a theme's. ``reread``: also those that have it
-    already, by way of another one, as only a change makes them read it."""
-    file = paths.config() / "konsolerc"
+    choice: neither the previous default nor a theme's. ``reread``: the one they have already has
+    other colours now. Returns whether any has changed."""
+    file = paths.config() / konsole.FILE
     new = KFile.read(file).get(*PROFILE)
     names = _profile_names(new)
-    ours = {v.title for v in store.every() if v.assets}
+    # (before 0.12, each theme had a profile with its title)
+    ours = {konsole.NAME, *(v.title for v in store.every() if v.assets)}
     replaced = set(ours)
     for c in changes:
-        if (c.file, c.group, c.key) == ("konsolerc", *PROFILE):
+        if (c.file, c.group, c.key) == (konsole.FILE, *PROFILE):
             replaced |= set(_profile_names(c.old))
-    failed = set()
+    failed, todo, again = set(), [], []
     for terminal in live.terminals():
         try:
             now = terminal.profile()
-            by_way = _profile_names(None, built_in=True)
-            again = reread and now in names and now in ours and any(map(terminal.set_profile, by_way))
-            if (again or (now in replaced and now not in names)) and not any(
-                map(terminal.set_profile, names)
-            ):
-                failed.add(terminal.service)
         except live.BusError:
             failed.add(terminal.service)  # closed just now, or busy
+            continue
+        if now in replaced and now not in names:
+            todo.append(terminal)
+        elif reread and now in names and now in ours and not terminal.window:
+            again.append(terminal)
+    # Konsole reads colours again once no tab has them any more: all of them take another profile first
+    by_way = _profile_names(None, built_in=True) if again else []
+    for wanted, which in ((by_way, again), (names, [*again, *todo])):
+        for terminal in which:
+            try:
+                if not any(map(terminal.set_profile, wanted)):
+                    failed.add(terminal.service)
+            except live.BusError:
+                failed.add(terminal.service)
     if new is None:
         content = KFile.read(file)
         if content.get(*PROFILE) is not None:  # windows save the default they are given
@@ -537,6 +562,7 @@ def _terminals(changes: list[Change], reread: bool = False) -> None:
             content.write(file)
     if failed:
         raise live.BusError(f"{len(failed)} open programs keep the old colours until reopened")
+    return bool(todo or again)
 
 
 def _reload_style() -> None:

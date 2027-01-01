@@ -3,6 +3,18 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.12.0
+
+**Konsole has one profile for all themes, “Retheme”**, in place of one for each that is installed. They all were in its menu
+*File → New Tab*.
+
+- The first command after the update takes the old ones out. Profiles of your own stay as they are.
+- Open terminals still get a theme's colours at once, in all tabs. Its font comes once you open them again; until now they
+  got that, too, if the theme was installed before they were opened.
+- Terminals that are open during the update keep their look until you open them again.
+- `konsole --profile Nord` and the like don't work any more, as only the theme that is loaded has a profile. The colours of
+  each theme are still there to choose from in profiles of your own.
+
 ## 0.11.0
 
 - `retheme list` has your themes by where they are from (default themes, other sources, saved, built into retheme), and then by

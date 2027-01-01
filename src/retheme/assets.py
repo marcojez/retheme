@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from retheme import paths
+from retheme import konsole, paths
 from retheme.kconfig import KFile
 from retheme.parts import APPLETS
 from retheme.layers import LOCK, Layer, image_file, lock_address
@@ -286,7 +286,7 @@ def needs(s: Layer, *, fonts: bool = True,
         yield from need("look.titlebars.style", "title bar theme", decoration,
                         _data("kwin/decorations"))  # fmt: skip
     yield from need("look.apps.konsole", "Konsole profile",
-                    s.value("konsolerc", "Desktop Entry", "DefaultProfile"), _data("konsole"))  # fmt: skip
+                    s.value("konsolerc", "Desktop Entry", "DefaultProfile"), konsole.find)  # fmt: skip
     colours = s.value("katerc", "KTextEditor Renderer", "Color Theme") or ""
     if colours.startswith("Retheme-"):  # others may come with Kate
         yield from need("look.apps.kate", "Kate colours", colours, kate_colours)
@@ -334,7 +334,7 @@ def extras(s: Layer, *, have: dict[str, list[Face]] | None = None) -> Iterator[N
     if name and (path := kate_colours(name)):
         yield Need("Kate colours", name, (path,), "look.apps.kate")
     profile = s.value("konsolerc", "Desktop Entry", "DefaultProfile")
-    file = paths.find_data(f"konsole/{profile}") if profile else None
+    file = konsole.find(profile) if profile else None
     if file:
         content = KFile.read(file)
         fonts.append(("look.apps.konsole", content.get("Appearance", "Font")))

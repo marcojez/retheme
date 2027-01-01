@@ -32,7 +32,8 @@ def files(home):
 def problems(v):
     """What is missing with nothing but this version's own files."""
     whole, trouble = store.follow(v)
-    needs = [n for n in store.assets.needs(whole) if not n.found and "etheme" in n.name]
+    with store.visible(whole):
+        needs = [n for n in store.assets.needs(whole) if not n.found and "etheme" in n.name]
     return [str(t.text) for t in trouble] + [str(n) for n in needs if n.what != "font"]
 
 
@@ -139,7 +140,7 @@ def test_a_name_of_its_own(mine, capsys):
     v = store.newest("alone")
     assert store.links(v) == {} and v.family != mine.family and v.title == "alone"
     assert len(store.versions("mine")) == 1
-    profile = next(paths.place(n) for n in v.assets if n.endswith(".profile"))
+    profile = next(v.folder / "kde" / n for n in v.assets if n.endswith(".profile"))
     assert v.family[:8] in profile.name and "(alone)" in profile.read_text()
     assert v.parts["look.apps.konsole"].settings["konsolerc"]["Desktop Entry"]["DefaultProfile"] == profile.name
     scheme = KFile.read(profile).get("Appearance", "ColorScheme")
@@ -153,7 +154,7 @@ def test_a_name_of_its_own(mine, capsys):
     store.add(Layer("third", {p: Content(pointer=str(v.ref)) for p in v.parts}))
     cli.main(["bake", "third"])
     third = store.newest("third")
-    profile = next(paths.place(n) for n in third.assets if n.endswith(".profile"))
+    profile = next(third.folder / "kde" / n for n in third.assets if n.endswith(".profile"))
     assert "(third)" in profile.read_text() and "(alone)" not in profile.read_text()
     assert third.family[:8] in profile.name and v.family[:8] not in profile.name
 

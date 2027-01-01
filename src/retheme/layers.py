@@ -18,7 +18,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import NamedTuple
 
-from retheme import clock, jsonc, layout, maximized, paths, personal, shortcuts, source, zoom
+from retheme import clock, jsonc, konsole, layout, maximized, paths, personal, shortcuts, source, zoom
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
     APPLETS, BAR, DEFAULTS, DOLPHIN, LAYOUT, MAXIMIZED, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of,
@@ -468,6 +468,9 @@ def capture(
     for part in wanted:
         trees = tuple(extra) if part == "extra" else PARTS[part].trees
         taken[part].files = {n: digest(paths.place(n, where)) for n in _walk(trees, where)}
+    if konsole.PART in taken and source is None:
+        group = taken[konsole.PART].settings.get(konsole.FILE, {}).get(konsole.DEFAULT[0], {})
+        group.update({k: konsole.own(v) for k, v in group.items()})
     if any(p in taken for p in LAYOUT):
         _take_apart(_groups(config / APPLETS), {p: taken[p] for p in LAYOUT if p in taken})
     if MENU in taken:
@@ -571,7 +574,7 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
             wanted |= {name: None for name in present if name not in wanted}
         set_names = {(g, base_name(k)) for (g, k), v in wanted.items() if v is not None}
         for (group, key), value in wanted.items():
-            old = content.get(group, key)
+            old = content.get(group, key) if part != konsole.PART else konsole.own(content.get(group, key))
             if value is None and old is not None and (group, base_name(key)) in set_names:
                 continue  # the same key with other options is about to be set
             if within(part, "shortcuts") and shortcuts.same(group, key, old, value):

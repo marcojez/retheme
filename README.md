@@ -330,7 +330,10 @@ retheme export mine other --file cool_themes.tar.gz
 - **System Settings shows the themes too**, but use `retheme` to switch: a Global Theme can't set
   fonts, the widget theme, the terminal's colours or the wallpaper.
 - **Some windows need reopening.** Most follow at once, but bits of text can keep the old font, as do
-  Kate's documents. Konsole windows opened before a theme was installed keep their colours.
+  Kate's documents and open terminals, which do get the new colours.
+- **Konsole has one profile for all themes**, called *Retheme*. It is rewritten with each theme, so make changes in
+  a profile of your own. Konsole windows that were open before you loaded your first theme don't know it, and keep
+  their look until you open them again.
 - **VS Code** gets its colours and font through your `settings.json`, where only those entries change.
   Its built-in *Visual Studio* themes carry them, so choosing another theme there still works. VSCodium
   is included.
