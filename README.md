@@ -105,14 +105,18 @@ They live in a repository of their own, [retheme-default-themes](https://github.
 
 ## Install
 
-You need **Plasma 6.6** or newer, **Python 3.11** or newer, **pipx** and the **Kvantum** style for Qt 6. On Debian,
-Ubuntu and their relatives:
+retheme has been tested on **Kubuntu, Fedora, Manjaro and EndeavourOS**, each in its latest version as of January 2027.
+
+You need **Plasma 6.6** or newer, **Python 3.11** or newer, **pipx** and the **Kvantum** style for Qt 6. (Before
+Plasma 6.6, most themes' title bars don't work.) To get pipx and Kvantum, run the line for your distribution:
 
 ```sh
-sudo apt install pipx qt6-style-kvantum
+sudo apt install pipx qt6-style-kvantum    # Kubuntu, and others based on Ubuntu or Debian
+sudo dnf install pipx kvantum              # Fedora
+sudo pacman -S python-pipx kvantum         # Manjaro, EndeavourOS, and others based on Arch
 ```
 
-Elsewhere, look for a package called `kvantum`. (Before Plasma 6.6, most themes' title bars don't work.) Then:
+Elsewhere, look for packages with similar names. Then:
 
 ```sh
 pipx install https://github.com/marcojez/retheme/releases/latest/download/retheme.tar.gz
