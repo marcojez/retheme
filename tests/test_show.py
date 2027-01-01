@@ -1,13 +1,15 @@
 """The commands that only look."""
 
 import json
+import re
 
 import pytest
+from rich.console import Console
 
 import packs
-from retheme import assets, cli, config, show, store
+from retheme import assets, cli, config, show, source, store, tweaks
 from retheme.kconfig import KFile
-from retheme.layers import capture
+from retheme.layers import Content, Layer, capture
 from retheme.parts import APPLETS, GROUPS, PARTS
 
 
@@ -51,6 +53,80 @@ def test_list(desktop, capsys):
     data = [x for x in json.loads(out(capsys, "list", "--json")) if not x["tweak"]]
     assert len(data) == 2
     assert next(x for x in data if x["name"] == "win95")["in_use"] == ["look.colors"]
+
+
+@pytest.mark.parametrize("width", [150, 80, None])
+def test_list_has_the_same_columns_in_all_sections(desktop, capsys, monkeypatch, width):
+    """In terminals, with the themes' colours, and in a pipe."""
+    cli.main(["save", "mine:all"])
+    cli.main(["save", "a_theme_with_a_long_name:icons"])
+    cli.main(["save", "zz:icons"])  # comes after win95, which is in another section
+    capsys.readouterr()
+    if width:
+        monkeypatch.setattr(show, "console", lambda: Console(
+            highlight=False, force_terminal=True, color_system="truecolor", width=width))  # fmt: skip
+    lines = re.sub(r"\x1b\[[0-9;]*m", "", out(capsys, "list")).splitlines()
+    starts = set()
+    for name, text in (("win95", "Windows 95-inspired"), ("mine", "look without"), ("notitle", "maximized windows"),
+                       ("a_theme_with_a_long_name", "look.icons")):  # fmt: skip
+        line = next(x for x in lines if re.search(rf" {name} .*{text}", x))
+        starts.add((line.index(f" {name} "), line.index(text)))
+    assert len(starts) == 1
+    assert "errors" in next(x for x in lines if " win95 " in x) and "error" not in next(x for x in lines if " zz " in x)
+    for heading in ("Saved by you", "Built into retheme"):
+        assert not lines[next(i for i, x in enumerate(lines) if x.startswith(heading)) - 1].strip()
+    assert lines[0].strip() and (not width or max(map(len, lines)) <= width)
+
+
+INDEX = """{"format": 1, "address": "https://example.org/index.json", "themes": {
+    "win95": {"title": "Windows 95", "group": "Retro", "packs": [%(pack)s]},
+    "small": {"title": "Small", "group": "Tweaks", "packs": [%(pack)s]}}}"""  # fmt: skip
+
+
+def headings(text):
+    """Those of the list, and the themes below them."""
+    return [x.lstrip("*+ ").partition(":")[0].split("  ")[0].strip() for x in text.splitlines()
+            if x.strip() and not x.startswith("* in use")]  # fmt: skip
+
+
+def test_list_is_grouped_by_origin_then_category(desktop, capsys):
+    pack = json.dumps({"version": "a" * 64, "file": "x.tar.gz", "sha256": "b" * 64})
+    (store.paths.themes().parent / "index.json").write_text(INDEX % {"pack": pack})
+    for name, origin in (("small", source.standard("small")), ("cool", "https://example.org/cool.zip")):
+        store.add(Layer(name, {"look.icons": Content({"kdeglobals": {"Icons": {"Theme": name}}})}, origin))
+    cli.main(["save", "mine:icons"])
+    capsys.readouterr()
+    own = list(tweaks.TWEAKS)
+    assert headings(out(capsys, "list")) == [
+        "Default themes", "Retro", "win95", "Tweaks", "small", "Installed from example.org", "cool", "Saved by you",
+        "mine", "Built into retheme", "Tweaks", *own]  # fmt: skip
+    assert headings(out(capsys, "list", "--by", "category,origin")) == [
+        "Retro", "Default themes", "win95", "Other themes", "Installed from example.org", "cool", "Saved by you", "mine",
+        "Tweaks", "Default themes", "small", "Built into retheme", *own]  # fmt: skip
+    assert headings(out(capsys, "list", "--by", "category")) == [
+        "Retro", "win95", "Other themes", "cool", "mine", "Tweaks", "small", *own]  # fmt: skip
+    assert headings(out(capsys, "list", "--by", "origin"))[:3] == ["Default themes", "win95", "small"]
+    assert headings(out(capsys, "list", "--by", "none")) == sorted(["win95", "small", "cool", "mine", *own])
+    data = {x["name"]: (x["category"], x["tweak"]) for x in json.loads(out(capsys, "list", "--json"))}
+    assert [data[n] for n in ("win95", "small", "cool", "notitle")] == [
+        ("Retro", False), ("Tweaks", True), ("", False), ("Tweaks", True)]  # fmt: skip
+    for wrong in ("size", "origin,origin", ""):
+        with pytest.raises(SystemExit):
+            cli.main(["list", "--by", wrong])
+
+
+def test_themes_to_install_have_the_same_columns_in_all_sections(home, capsys):
+    def entry(name, title, group, size):
+        return source.Entry(name, title, group, (source.Pack(name, "a" * 64, "x", "b" * 64, size),))
+
+    some = [entry("a", "A", "Film", 1_000_000), entry("long_name", "With a long title", "Retro", 120_000_000),
+            entry("b", "B", "", 0)]  # fmt: skip
+    show.repository({e.name: e for e in some}, json_=False)
+    lines = [x.rstrip() for x in capsys.readouterr().out.splitlines()]
+    assert [x for x in lines if x and not x.startswith(" ")] == ["Film", "Retro", "Other themes", "3 themes, 121 MB"]
+    a, long, b = (x for x in lines if x.startswith("  "))
+    assert a.index("A") == long.index("With") == b.index("B") and len(a) == len(long) == len(b)
+    assert all(not lines[lines.index(x) - 1] for x in ("Retro", "Other themes", "3 themes, 121 MB"))
 
 
 def test_status_names_what_was_changed(desktop, capsys):

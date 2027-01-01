@@ -1,7 +1,7 @@
 """Where themes come from: their origins, the default repository's index, and downloads.
 
 An origin is ``snapshot`` (saved here), the address a theme was installed from, ``file:NAME``, or
-``retheme`` for the tweaks it comes with. The rules are in ``docs/packs.md``.
+``retheme`` for what is built into it. The rules are in ``docs/packs.md``.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from retheme import __version__, paths
 from retheme.kconfig import write_atomic
 
 SNAPSHOT = "snapshot"
-TWEAK = "retheme"  # comes with it, see :mod:`retheme.tweaks`
+BUILT_IN = "retheme"  # part of it: so far only tweaks are, see :mod:`retheme.tweaks`
 FILE = "file:"
 #: The default themes: what is below this address. No more of the repository than its releases:
 #: next to them GitHub has files that anyone can add, from forks and in issues.
@@ -68,8 +68,8 @@ def of_file(file: Path) -> str:
 def words(origin: str) -> str:
     if origin == SNAPSHOT:
         return "saved here"
-    if origin == TWEAK:
-        return "a tweak that comes with retheme"
+    if origin == BUILT_IN:
+        return "built into retheme"
     if is_default(origin):
         return "default theme"
     if is_address(origin):

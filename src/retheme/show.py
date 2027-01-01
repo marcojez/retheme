@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import os
 import sys
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from rich.console import Console
@@ -219,7 +220,7 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
         head.append(f" @{v.ref.short.partition('@')[2]}", "dim not bold")
     if v.title not in ("", v.name):
         head.append(f"  {v.title}", "not bold")
-    facts = [source.words(v.origin), when(v.date)]
+    facts = [source.words(v.origin), "a tweak" if tweaks.is_one(v) else "", when(v.date)]
     have = [x.hash for x in store.versions(v.name)] or [v.hash]
     place = have.index(v.hash) if v.hash in have else 0
     facts.append("the only version" if len(have) == 1 else f"newest of {len(have)} versions"
@@ -258,59 +259,122 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
 
 
 TWEAKS = "Tweaks"
-TWEAKS_ARE = ": not themes, but one change each, to put on top of a theme: retheme THEME notitle"
+TWEAKS_ARE = ": one change each, to put on top of a full theme: retheme THEME notitle"
 
 
-def themes(*, json_: bool) -> None:
+@dataclass(frozen=True)
+class _Row:
+    """A theme in the list."""
+
+    v: Layer
+    number: int  # of versions
+    category: str  # "" if nothing says what it is
+    place: int  # of the category among the others
+    about: str = ""  # instead of its title
+
+    @property
+    def origin(self) -> tuple[int, str]:
+        """Where it is from, in order."""
+        if source.is_default(self.v.origin):
+            return 0, "Default themes"
+        words = source.words(self.v.origin)
+        return {source.SNAPSHOT: (2, "Saved by you"), source.BUILT_IN: (3, words.capitalize())}.get(
+            self.v.origin, (1, f"Installed {words}"))  # fmt: skip
+
+    def title(self, level: str, outer: bool) -> tuple[int, str]:
+        """The section it is in, in order. Without a category it comes first in the section around it."""
+        if level == "origin":
+            return self.origin
+        return (self.place, self.category or "Other themes") if outer or self.category else (-1, "")
+
+
+def _rows() -> list[_Row]:
+    """Everything that can be loaded."""
+    try:
+        repository = config.read().repository
+    except config.ConfigError:  # for ``check``
+        repository = source.REPOSITORY
+    known, here = source.known(), {n: store.versions(n) for n in store.names()}
+    groups = [*dict.fromkeys(about.group for about in known.values())]
+    small = {v.name: v for v in tweaks.every()}
+    out = []
+    for name in dict.fromkeys((*known, *here, *small)):
+        if name not in here and name not in small:
+            continue
+        v = small.get(name) or here[name][0]
+        group = known[name].group if name in known and (
+            source.is_default(v.origin) or v.origin.startswith(repository)) else ""  # fmt: skip
+        category = TWEAKS if name in small else group
+        place = len(groups) + 1 if category == TWEAKS else groups.index(group) if group else len(groups)
+        about = tweaks.TWEAKS[name].about if name in small else ""
+        out.append(_Row(v, len(here.get(name, [v])), category, place, about))
+    return out
+
+
+def themes(*, by: Sequence[str] = ("origin", "category"), json_: bool) -> None:
+    """``by``: what to group them by, the outer one first."""
     have = assets.font_files()
     used: dict[str, list[str]] = {}
     for part, text in state.loaded().items():
         used.setdefault(Ref.parse(text).name, []).append(part)
-    rows: list[tuple[str, Layer, int]] = []
-    known, here = source.known(), {n: store.versions(n) for n in store.names()}
-    for name, about in known.items():
-        if (found := here.get(name)) and source.is_default(found[0].origin):
-            rows.append((f"{about.group} themes", found[0], len(found)))
-    small = {v.name: v for v in tweaks.every()}
-    listed = {v.name for _, v, _ in rows} | set(small)
-    for name, found in here.items():
-        if name not in listed:
-            origin = found[0].origin
-            heading = ("Default themes" if source.is_default(origin) else "Saved by you"
-                       if origin == source.SNAPSHOT else f"Installed {source.words(origin)}")  # fmt: skip
-            rows.append((heading, found[0], len(found)))
-    rows += [(TWEAKS, v, len(here.get(name, [v]))) for name, v in small.items()]
-    wrong = {v.name: [t for t in _quick(v, have) if t.kind != "note"] for _, v, _ in rows}
+    rows = sorted(_rows(), key=lambda r: [r.title(level, not i) for i, level in enumerate(by)] or r.v.name)
+    wrong = {r.v.name: [t for t in _quick(r.v, have) if t.kind != "note"] for r in rows}
     if json_:
         as_json([{
-            "name": v.name, "version": v.hash, "title": v.title, "origin": v.origin,
-            "versions": n, "parts": list(v.parts), "in_use": used.get(v.name, []),
-            "problems": [vars(t) for t in wrong[v.name]], "tweak": v.name in small,
-        } for _, v, n in rows])  # fmt: skip
+            "name": r.v.name, "version": r.v.hash, "title": r.v.title, "origin": r.v.origin, "category": r.category,
+            "versions": r.number, "parts": list(r.v.parts), "in_use": used.get(r.v.name, []),
+            "problems": [vars(t) for t in wrong[r.v.name]], "tweak": r.category == TWEAKS,
+        } for r in rows])  # fmt: skip
         return
     out = console()
-    if not set(here) - set(small):
+    empty = all(r.about for r in rows)
+    if empty:
         out.print("There are no themes here yet. To see what there is: retheme install --list")
-    for heading in dict.fromkeys(h for h, _, _ in rows):
-        out.print(f"[bold]{escape(heading)}[/]" + (f"[dim]{TWEAKS_ARE}[/]" if heading == TWEAKS else ""))
+    sections: dict[tuple[str, ...], list[tuple[Text, ...]]] = {}
+    for r in rows:
+        v = r.v
+        mark = "*" if v.name == state.current() else "+" if v.name in used else " "
+        note = Text(_count(r.number, "version") if r.number > 1 else "", "dim")
+        if wrong[v.name]:
+            kind = min(wrong[v.name], key=lambda t: list(SIGNS).index(t.kind)).kind
+            note = Text(f"{SIGNS[kind][0]} {_sum(wrong[v.name])}", SIGNS[kind][1])
+        more = r.about or (v.title if source.is_default(v.origin) else phrase(v.parts))
+        colours = strip(store.follow(v)[0]) if out.color_system else Text()
+        sections.setdefault(tuple(r.title(level, not i)[1] for i, level in enumerate(by)), []).append(
+            (Text(f" {mark}", "green bold"), colours, Text(v.name, "bold" if mark != " " else ""), Text(more), note))
+    # the same columns in all sections; the colours have none where there are no colours
+    lines = [line for section in sections.values() for line in section]
+    widths = [w for i in range(3) if (w := max((line[i].cell_len for line in lines), default=0))]
+    room = out.width - sum(w + 2 for w in widths)
+    # the notes are below each other, next to the themes' titles: only a longer text moves one to the right
+    titles = max((Text(r.v.title).cell_len for r in rows if source.is_default(r.v.origin)), default=0)
+    at = max(min(titles, room - 2 - max((line[4].cell_len for line in lines), default=0)), 0)
+    for *_, more, note in lines:
+        if note:
+            more.pad_right(max(at - more.cell_len, 0) + 2)
+            more.append_text(note)
+    before: tuple[str, ...] = ()
+    gap = empty  # whether the next title needs an empty line above it
+    for names, section in sections.items():
+        same = next((i for i, (a, b) in enumerate(zip(names, before, strict=False)) if a != b), len(before))
+        for depth, name in enumerate(names):
+            if depth < same or not name:
+                continue
+            if gap:
+                out.print()
+            gap = False  # not between a title and the one below it
+            out.print("  " * depth + f"[{'cyan' if depth else 'bold'}]{escape(name)}[/]"
+                      + (f"[dim]{TWEAKS_ARE}[/]" if name == TWEAKS else ""))  # fmt: skip
+        before, gap = names, True
         table = Table.grid(padding=(0, 2, 0, 0))
-        for _, v, number in (r for r in rows if r[0] == heading):
-            mark = "*" if v.name == state.current() else "+" if v.name in used else " "
-            note = Text(_count(number, "version") if number > 1 else "", "dim")
-            if wrong[v.name]:
-                kind = min(wrong[v.name], key=lambda t: list(SIGNS).index(t.kind)).kind
-                note = Text(f"{SIGNS[kind][0]} {_sum(wrong[v.name])}", SIGNS[kind][1])
-            more = (tweaks.TWEAKS[v.name].about if heading == TWEAKS else v.title if source.is_default(v.origin)
-                    else phrase(v.parts))  # fmt: skip
-            cells = [Text(f" {mark}", "green bold"), Text(v.name, "bold" if mark != " " else ""),
-                     Text(more), note]  # fmt: skip
-            if out.color_system and heading != TWEAKS:
-                cells.insert(1, strip(store.follow(v)[0]))
-            table.add_row(*cells)
+        for width in (*widths, None):
+            table.add_column(width=width if room >= 20 else None)  # a narrow window needs every column smaller
+        for mark, colours, name, more, _ in section:
+            table.add_row(*((mark, colours, name, more) if len(widths) == 3 else (mark, name, more)))
         out.print(table)
     if used:
         others = " · + parts of these are, too" if set(used) - {state.current()} else ""
-        out.print(f"[dim]* in use{others} · more: retheme status, retheme show NAME[/]")
+        out.print(f"\n[dim]* in use{others} · more: retheme status, retheme show NAME[/]")
 
 
 def repository(entries: Mapping[str, source.Entry], *, json_: bool) -> None:
@@ -326,15 +390,23 @@ def repository(entries: Mapping[str, source.Entry], *, json_: bool) -> None:
                  for e, p, note in rows])  # fmt: skip
         return
     out = console()
-    for group in dict.fromkeys(e.group for e, _, _ in rows):
-        out.print(f"[bold]{escape(f'{group} themes'.strip())}[/]")
+    sections: dict[str, list[tuple[Text, ...]]] = {}
+    for e, p, note in rows:
+        sections.setdefault(e.group or "Other themes", []).append((
+            Text(f"  {e.name}", "bold"), Text(e.title), Text(f"{p.size / 1e6:.1f} MB", "dim"),
+            Text(note, "yellow" if note.startswith("newer") else "green")))  # fmt: skip
+    # the same columns in all sections, as in the list of those that are here
+    widths = [max((line[i].cell_len for section in sections.values() for line in section), default=0) for i in range(4)]
+    wide = sum(w + 2 for w in widths) <= out.width
+    for heading, section in sections.items():
+        out.print(f"[bold]{escape(heading)}[/]")
         table = Table.grid(padding=(0, 2, 0, 0))
-        for column in ({}, {}, {"justify": "right"}, {}):
-            table.add_column(**column)
-        for e, p, note in (r for r in rows if r[0].group == group):
-            table.add_row(Text(f"  {e.name}", "bold"), Text(e.title), Text(f"{p.size / 1e6:.1f} MB", "dim"),
-                          Text(note, "yellow" if note.startswith("newer") else "green"))  # fmt: skip
+        for i, width in enumerate(widths):
+            table.add_column(width=width if wide and width else None, justify="right" if i == 2 else "left")
+        for line in section:
+            table.add_row(*line)
         out.print(table)
+        out.print()
     out.print(f"[dim]{_count(len(rows), 'theme')}, {sum(p.size for _, p, _ in rows) / 1e6:.0f} MB[/]")
 
 
@@ -614,7 +686,7 @@ def help_names() -> None:
         ("retheme mine:look,-look.fonts", "the look without the fonts"),
         ("retheme mine:-panels", "everything but the panels"),
         ("retheme mine:all", "everything, whatever the configuration says"),
-        ("retheme win95 notitle", "a tweak on top, one of the small changes that come with retheme (retheme list)"),
+        ("retheme win95 notitle", "a tweak on top, a theme with only one small change (retheme list shows them)"),
         ("retheme save small:look.fonts", "a theme with only fonts, to put on top of others"),
         ("retheme save backup:all", "the whole desktop"),
         ("retheme export mine:look", "only the look goes into the file"),

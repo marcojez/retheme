@@ -6,7 +6,7 @@ What a theme is, and the rules for loading, saving, versions and exchange. How t
 ## In short
 
 - There are only **themes**. Each says where it came from: `snapshot`, or the address or file it was
-  [installed from](packs.md). A few tiny ones, the [tweaks](#tweaks), come with retheme itself.
+  [installed from](packs.md). A few are built into retheme; all of these are [tweaks](#tweaks) so far.
 - A theme is a table of **parts** (`look.icons`, `menubar`, …). Loading it leaves the parts it does not
   have as they are.
 - Themes are **layered**: `retheme macintosh topmenu win95:look.icons`. For each part, the last
@@ -139,7 +139,7 @@ themes = "work.*"
 exclude = ["shortcuts", "windows", "apps"]
 
 [[load]]
-origin = "builtin"
+origin = "default"
 exclude = ["panels", "menubar"]
 
 # which parts "retheme save NAME" stores; without a rule, look, panels, menubar and desktop
@@ -202,15 +202,17 @@ amiga@7c05` gets an older one again.
 
 ## Tweaks
 
-`notitle` and `title`, `topmenu` and `windowmenu`, `leftbuttons` and `rightbuttons`: changes of one part each, which
-make sense on top of any theme. They are in `tweaks.py`, in pairs, so that each can be taken back without loading the
+A tweak is a theme that changes one small thing and is meant to go on top of a full theme. That says what it is for, and
+nothing about where it is from: a repository can have a category of that name, too.
+
+These are built into retheme: `notitle` and `title`, `topmenu` and `windowmenu`, `leftbuttons` and `rightbuttons`. They
+make sense with any theme. They are in `tweaks.py`, in pairs, so that each can be taken back without loading the
 theme again. Only settings belong there: what needs files or is a matter of taste is a theme.
 
 - They are themes like the others, with the origin `retheme`. Loading or exporting one stores it, so undo steps,
   saved themes and packs can depend on its version. Looking at one does not.
 - Naming a tweak is like naming its part: rules in the configuration do not take it away, and it wins over
   `always`. So with `always = ["notitle"]`, `retheme win95 title` is an exception.
-- `retheme list` shows them apart from the themes, as they are no looks.
 - They cannot be changed or removed. A theme the user saved under the name of one takes its place, unless it has the
   same hash: then it is the tweak.
 - A theme in a pack is a tweak only if its hash says so. Another with the name of one gets a new name, or is refused.
@@ -249,7 +251,7 @@ the files this names, and stores that as a new version.
 
 | Command | Shows |
 |---|---|
-| `list` | the themes that are here: origin, number of versions, which are in use, which have problems |
+| `list` | the themes that are here, by origin and then by category: number of versions, which are in use, which have problems. `--by` groups them otherwise: `category,origin`, `origin`, `category` or `none` |
 | `status` | the desktop now: its layers, which part came from which, and what was changed since |
 | `show THEME` | one theme: origin, date, its parts with their values in words, and problems |
 | `deps THEME` | what it depends on, as a tree; `--reverse`: what depends on it |

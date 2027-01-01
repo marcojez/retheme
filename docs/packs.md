@@ -9,8 +9,8 @@ loaded, is in [layers.md](layers.md).
   and fonts these use.
 - `retheme install` gets packs by name, from an address or from a file. It loads a theme only with `--load`.
 - Plain names mean the packs of [retheme-default-themes](https://github.com/marcojez/retheme-default-themes).
-- Every theme knows its **origin**: where it was installed from, `snapshot` if you saved it, or `retheme` for the
-  [tweaks](layers.md#tweaks) that come with it.
+- Every theme knows its **origin**: where it was installed from, `snapshot` if you saved it, or `retheme` if it is
+  built into it, as some [tweaks](layers.md#tweaks) are.
 - Themes you installed are read-only. Save your changes under a name of your own.
 
 ## Installing
@@ -57,8 +57,8 @@ origin = '.+:.+'             # everything you did not save yourself
 exclude = ["panels"]
 ```
 
-The words of 0.2 keep working: `builtin` stands for the default themes, `imported` for those from anywhere
-else.
+Two words are short for the others: `default` for the default themes, `imported` for those from anywhere else. Until
+0.10, the first was `builtin`, which still works.
 
 The origin is where *you* got a theme, never what the pack claims. A theme that comes along because
 another depends on it has the origin of the pack it was in. It is not part of a version's hash, so the
@@ -159,4 +159,4 @@ the configuration names another place with an `index.json`.
 - `retheme install` downloads instead of drawing; since 0.4, all of them come with `--all`. retheme no longer needs
   Pillow.
 - Rules with `origin = "builtin"` and files exported by 0.1 and 0.2 keep working.
-- `retheme remove --builtin` removes the default themes.
+- `retheme remove --default` removes the default themes. (It was `--builtin`, which still works.)

@@ -38,7 +38,7 @@ def _show():
 
 
 def cmd_list(args: argparse.Namespace) -> None:
-    _show().themes(json_=args.json)
+    _show().themes(by=args.by, json_=args.json)
 
 
 def cmd_status(args: argparse.Namespace) -> None:
@@ -213,7 +213,7 @@ def _new_name(name: str) -> str:
         raise SystemExit(f"retheme: {name!r} cannot be a theme's name")
     here = store.newest(name)
     if tweaks.get(name) and not (here and here.origin == source.SNAPSHOT):
-        raise SystemExit(f"retheme: {name} is a tweak that comes with retheme and cannot be changed; pick another name")
+        raise SystemExit(f"retheme: {name} is built into retheme and cannot be changed; pick another name")
     if (here and here.origin != source.SNAPSHOT) or (not here and name in source.known()):
         what = f"was installed ({source.words(here.origin)})" if here else "is a default theme"
         raise SystemExit(f"retheme: {name} {what} and cannot be changed; pick another name")
@@ -255,9 +255,9 @@ def cmd_remove(args: argparse.Namespace) -> None:
     from retheme import compare
 
     default = [n for n in store.names() if (v := store.newest(n)) and source.is_default(v.origin)]
-    names = [*args.names, *(default if args.builtin else ())]
+    names = [*args.names, *(default if args.default else ())]
     if not names:
-        raise SystemExit("retheme: name the themes to remove, or use --builtin for all "
+        raise SystemExit("retheme: name the themes to remove, or use --default for all "
                          "default themes")  # fmt: skip
     refs: list[Ref] = []
     for text in names:
@@ -266,8 +266,8 @@ def cmd_remove(args: argparse.Namespace) -> None:
             raise SystemExit(f"retheme: only whole themes can be removed; for a theme without "
                              f"some parts: retheme {name}:-{parts}, then save it")  # fmt: skip
         first = choose.find(name, version)
-        if first.origin == source.TWEAK:
-            raise SystemExit(f"retheme: {name} comes with retheme, so it cannot be removed")
+        if first.origin == source.BUILT_IN:
+            raise SystemExit(f"retheme: {name} is built into retheme and cannot be removed")
         refs += [first.ref] if version is not None else [v.ref for v in store.versions(name)]
     needed = {r: [w for w in who if w not in {x.short for x in refs}] for r, who in
               store.reasons(compare.always_refs(config.read())).items() if r in refs}  # fmt: skip
@@ -470,8 +470,8 @@ def cmd_install(args: argparse.Namespace) -> None:
         return
 
     for wanted in args.sources:
-        if _is_tweak(tweak := wanted.partition("@")[0]):
-            raise SystemExit(f"retheme: {tweak} comes with retheme, there is nothing to install: retheme {tweak}")
+        if _built_in(name_ := wanted.partition("@")[0]):
+            raise SystemExit(f"retheme: {name_} is built into retheme, there is nothing to install: retheme {name_}")
 
     def work(fetcher) -> None:
         for wanted in args.sources:
@@ -484,10 +484,10 @@ def cmd_install(args: argparse.Namespace) -> None:
         main(["load", *(_plain_name(ref) for ref in dict.fromkeys(found))])
 
 
-def _is_tweak(name: str) -> bool:
-    """Whether that is one of retheme's, and none that the user saved."""
+def _built_in(name: str) -> bool:
+    """Whether that is part of retheme, and nothing the user saved."""
     v = tweaks.get(name)
-    return v is not None and v.origin == source.TWEAK
+    return v is not None and v.origin == source.BUILT_IN
 
 
 def _plain_name(ref: Ref) -> str:
@@ -524,8 +524,8 @@ def cmd_update(args: argparse.Namespace) -> None:
 
 def _update_themes(args: argparse.Namespace) -> None:
     for name in args.names:
-        if _is_tweak(name):
-            raise SystemExit(f"retheme: {name} comes with retheme, so it gets newer with it: retheme update --app")
+        if _built_in(name):
+            raise SystemExit(f"retheme: {name} is built into retheme and gets newer with it: retheme update --app")
 
     def work(fetcher) -> None:
         names = args.names or [n for n in store.names() if (v := store.newest(n))
@@ -612,7 +612,7 @@ def _tell(first: str, lists) -> None:
 # ------------------------------------------------------------------ the command line
 
 ABOUT = {
-    "list": "list all themes, and the tweaks for them; * marks the theme in use",
+    "list": "list all themes and tweaks by where they are from; * marks the theme in use",
     "status": "show which part of the desktop came from which theme, and what changed since",
     "show": "show what is in a theme, and where it is from",
     "versions": "list the versions of a theme, and what changed in each",
@@ -634,6 +634,14 @@ ABOUT = {
 }  # fmt: skip
 
 
+def _levels(text: str) -> tuple[str, ...]:
+    """What ``list --by`` groups by, the outer one first."""
+    levels = tuple(w.strip() for w in text.split(",")) if text != "none" else ()
+    if set(levels) - {"origin", "category"} or len(set(levels)) < len(levels):
+        raise argparse.ArgumentTypeError(f"{text!r} is not origin, category, both with a comma, or none")
+    return levels
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="retheme", description="Switch, save and restore KDE Plasma looks.",
@@ -651,7 +659,10 @@ def parser() -> argparse.ArgumentParser:
     some = "NAME[@VERSION][:PARTS]"
     parts = "a theme, or some of its parts: win95:look.icons (see: retheme help names)"
     one = "a theme, or a version of it: mine@9c41"
-    add("list", cmd_list).add_argument("--json", action="store_true", help=data)
+    q = add("list", cmd_list)
+    q.add_argument("--by", type=_levels, default=("origin", "category"), metavar="GROUPS", help="how to group them: "
+                   "origin,category (if not given), category,origin, only one of the two, or none")  # fmt: skip
+    q.add_argument("--json", action="store_true", help=data)
     add("status", cmd_status).add_argument("--json", action="store_true", help=data)
     q = add("show", cmd_show)
     q.add_argument("name", metavar=some, help=parts)
@@ -692,7 +703,8 @@ def parser() -> argparse.ArgumentParser:
     q = add("remove", cmd_remove)
     q.add_argument("names", metavar="NAME[@VERSION]", nargs="*", help=f"{one}; all versions if none "
                    "is named")  # fmt: skip
-    q.add_argument("--builtin", action="store_true", help="all default themes")
+    q.add_argument("--default", action="store_true", help="all default themes")
+    q.add_argument("--builtin", dest="default", action="store_true", help=argparse.SUPPRESS)  # until 0.10
     q.add_argument("--force", action="store_true", help="even if something needs them")
     q = add("clean", cmd_clean)
     q.add_argument("--undo", action="store_true", help="delete all undo steps, too, and what only they needed")
@@ -730,7 +742,7 @@ def main(argv: list[str] | None = None) -> None:
     argv = list(sys.argv[1:] if argv is None else argv)
     first = next((a for a in argv if not a.startswith("-")), None)
     if first in GONE and argv[0] == first:
-        instead = " ".join([GONE[first], *argv[1:]] if argv[1:] else [GONE[first], "--builtin"])
+        instead = " ".join([GONE[first], *argv[1:]] if argv[1:] else [GONE[first], "--default"])
         raise SystemExit(f"retheme: this is written differently now: retheme {instead}")
     if first and first not in COMMANDS and not {"-h", "--help", "--version"} & set(argv[:1]):
         argv.insert(0, "load")

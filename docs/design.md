@@ -10,7 +10,7 @@ What a theme is, and the rules, are in [layers.md](layers.md). In the code:
 | `layers.py` | a theme (`Layer`) as a table of parts; reads the desktop into one (`capture`), and finds what loading would change (`plan`) |
 | `store.py` | keeps the versions, puts their files where KDE looks, follows pointers, finds what is missing |
 | `choose.py`, `config.py` | which parts of which themes, from the command line and the configuration |
-| `tweaks.py` | the tiny themes that come with retheme |
+| `tweaks.py` | the tiny themes that are built into retheme |
 | `switch.py`, `live.py` | writes it, and tells the running desktop |
 | `layout.py`, `personal.py`, `favourites.py` | inside the panel layout: panels, menus, pinned programs, the menu's favourites |
 | `clock.py` | the size of the clock in a panel, in pixels for each screen |

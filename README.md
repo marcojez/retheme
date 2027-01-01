@@ -160,7 +160,7 @@ $ retheme undo
 
 | Command | What it does |
 |---|---|
-| `retheme` | lists your themes; `*` marks the one in use |
+| `retheme` | lists your themes by where they are from, then by category; `*` marks the one in use |
 | `retheme NAME` | switches to it |
 | `retheme undo` | goes back; works several times in a row |
 | `retheme save NAME` | saves the desktop as it is now |
@@ -202,7 +202,8 @@ retheme win95 myfonts             # …to put on top of others
 
 ### Tweaks
 
-Some small changes are good with any theme, so they come with retheme. Put them on top like a theme, one or several:
+A tweak is a tiny theme that changes one thing, to put on top of a full one. Some that are good with any theme are built
+into retheme:
 
 ```sh
 retheme win95 topmenu notitle
@@ -229,7 +230,7 @@ with the default themes, and one of your themes and a tweak on top of everything
 always = ["myfonts", "notitle"]
 
 [[load]]
-origin = "builtin"
+origin = "default"
 exclude = ["panels", "menubar"]
 ```
 
@@ -356,7 +357,7 @@ retheme export mine other --file cool_themes.tar.gz
 Load a look of your own first, then:
 
 ```sh
-retheme remove --builtin  # removes the default themes; those you saved stay
+retheme remove --default  # removes the default themes; those you saved stay
 pipx uninstall retheme
 ```
 
