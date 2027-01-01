@@ -3,7 +3,7 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-## Next
+## 0.10.0
 
 **Tweaks: small changes that come with retheme**, to put on top of any theme, as in `retheme win95 topmenu notitle`:
 
