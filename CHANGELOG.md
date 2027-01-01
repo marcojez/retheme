@@ -3,7 +3,7 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-## Next
+## 0.11.0
 
 - `retheme list` has your themes by where they are from (default themes, other sources, saved, built into retheme), and then by
   category (film, retro, modern, tweaks). `--by category,origin` turns that around; `origin`, `category` and `none` work, too.
