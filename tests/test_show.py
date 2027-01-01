@@ -48,7 +48,7 @@ def test_list(desktop, capsys):
     line = next(x for x in text.splitlines() if " win95 " in x)
     assert "*" in line
     assert "+" in next(x for x in text.splitlines() if " mine " in x)
-    data = json.loads(out(capsys, "list", "--json"))
+    data = [x for x in json.loads(out(capsys, "list", "--json")) if not x["tweak"]]
     assert len(data) == 2
     assert next(x for x in data if x["name"] == "win95")["in_use"] == ["look.colors"]
 

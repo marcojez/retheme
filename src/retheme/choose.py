@@ -6,7 +6,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from retheme import config, source, store
+from retheme import config, source, store, tweaks
 from retheme.layers import Layer, stack
 from retheme.parts import UnknownPart, expand, phrase
 
@@ -23,7 +23,7 @@ class Chosen:
 
     text: str
     layer: Layer
-    named: bool  # its parts were named, instead of left to the configuration
+    named: bool  # its parts were named, or it is a tweak, so the configuration has no say
     left_out: list[str] = field(default_factory=list)
     rules: list[config.Choice] = field(default_factory=list)
     trouble: list[store.Trouble] = field(default_factory=list)
@@ -59,6 +59,9 @@ def pick(text: str, available: Iterable[str]) -> list[str]:
 
 
 def find(name: str, version: str | None = None) -> Layer:
+    tweak = tweaks.get(name)
+    if tweak and (not version or (not store.newest(name) and len(version) > 3 and tweak.hash.startswith(version))):
+        return tweak
     if name in source.known() and not store.newest(name):
         raise ChoiceError(f"{name} is not installed; run: retheme install {name}")
     try:
@@ -74,15 +77,18 @@ def choose(text: str, settings: config.Config) -> Chosen:
     left_out: list[str] = []
     rules: list[config.Choice] = []
     foreign = False
+    tweak = tweaks.is_one(layer)
     if parts is not None:
         wanted = only(name, parts, layer.parts)
+    elif tweak:
+        wanted = list(layer.parts)
     else:
         wanted = settings.chosen("load", name, layer.origin, layer.parts)
         left_out = [p for p in layer.parts if p not in wanted]
         rules = settings.matching("load", name, layer.origin)
         foreign = not settings.trusts(layer.origin)
     full, trouble = store.follow(layer.only(wanted))
-    return Chosen(text, full, parts is not None, left_out, rules, trouble, foreign)
+    return Chosen(text, full, parts is not None or tweak, left_out, rules, trouble, foreign)
 
 
 def only(name: str, parts: str, available: Iterable[str]) -> list[str]:
@@ -96,7 +102,7 @@ def only(name: str, parts: str, available: Iterable[str]) -> list[str]:
 
 def merge(texts: Iterable[str], settings: config.Config) -> tuple[Layer, list[Chosen]]:
     """The themes as one layer, with those of ``always`` on top: below only the parts that were
-    named on the command line."""
+    named on the command line, as those of tweaks are."""
     asked = [choose(text, settings) for text in texts]
     try:
         always = [choose(text, settings) for text in settings.always]
