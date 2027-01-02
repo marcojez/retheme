@@ -73,6 +73,7 @@ _DECORATION = "org.kde.kdecoration2"
 MAYBE = ("look.apps.kate", "look.apps.vscode")
 
 #: How large Dolphin shows icons. Themes from before 0.7 have this in other parts (see :mod:`retheme.zoom`).
+INTERFACE = "look.fonts.interface"
 DOLPHIN = "look.apps.dolphin"
 _SIZES = ("IconSize", "PreviewSize")
 
@@ -94,7 +95,7 @@ GROUPS = {
 
 # In this order: a key belongs to the first part with a rule for it.
 _ALL = (
-    Part("look.fonts.interface", "menus, buttons, lists and small text", (
+    Part(INTERFACE, "menus, buttons, lists and small text", (
         Rule("kdeglobals", "General", ("font", "menuFont", "toolBarFont", "smallestReadableFont")),
     )),
     Part("look.fonts.fixed", "code and other text with letters of one width", (

@@ -1,7 +1,10 @@
-"""Tweaks that are built into retheme: tiny themes to put on top of others, as in ``retheme win95 notitle``.
+"""Tweaks that are built into retheme: small themes to put on top of others, as in ``retheme win95 notitle``.
 
-Each has one part with a setting or two, and no files. That part is all they are for, so naming a tweak is
-like naming its part: the configuration's rules do not take it away, and it wins over ``always``.
+Most have one part with a setting or two. A panel layout has the panels, and takes from other tweaks where menus
+are and whether maximized windows have a title bar, as suits it. None has files.
+
+What a tweak is for is its first part, so naming a tweak is like naming that: the configuration's rules do not take it
+away, and it wins over ``always``. What else a panel layout has only goes along, and both have a say in it.
 
 They are like other themes in everything else. Loading one stores it, so that undo steps, saved themes and
 exported files can depend on its version. Until then it is only here. A theme of the user's own with the same
@@ -13,7 +16,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 
-from retheme import layout, source, store
+from retheme import layout, panels, source, store
 from retheme.layers import Content, Layer
 from retheme.parts import BAR, MAXIMIZED
 
@@ -21,59 +24,82 @@ from retheme.parts import BAR, MAXIMIZED
 @dataclass(frozen=True)
 class Tweak:
     about: str
-    part: str
-    content: Content
+    parts: dict[str, Content]  # what it is for comes first
+
+    @property
+    def part(self) -> str:
+        return next(iter(self.parts))
 
 
-def _full_size(without: str) -> Content:
-    return Content({"kwinrc": {"Windows": {"BorderlessMaximizedWindows": without}}})
+def _full_size(without: str) -> dict[str, Content]:
+    return {MAXIMIZED: Content({"kwinrc": {"Windows": {"BorderlessMaximizedWindows": without}}})}
 
 
-def _menus(where: str) -> Content:
-    return Content(personal=layout.value(where))
+def _menus(where: str) -> dict[str, Content]:
+    return {BAR: Content(personal=layout.value(where))}
 
 
-def _buttons(left: str, right: str) -> Content:
-    return Content({"kwinrc": {"org.kde.kdecoration2": {"ButtonsOnLeft": left, "ButtonsOnRight": right}}})
+def _buttons(left: str, right: str) -> dict[str, Content]:
+    return {"look.titlebars.buttons": Content(
+        {"kwinrc": {"org.kde.kdecoration2": {"ButtonsOnLeft": left, "ButtonsOnRight": right}}})}  # fmt: skip
 
 
-NO_TITLE = "notitle"
 #: in pairs, as each takes back what the other does
 TWEAKS = {
-    NO_TITLE: Tweak("maximized windows have no title bar", MAXIMIZED, _full_size("true")),
-    "title": Tweak("maximized windows have a title bar", MAXIMIZED, _full_size("false")),
-    "topmenu": Tweak("programs' menus are at the top of the screen", BAR, _menus(layout.GLOBAL)),
-    "windowmenu": Tweak("programs' menus are in their windows", BAR, _menus(layout.WINDOW)),
-    "leftbuttons": Tweak("close, minimize and maximize are on the left", "look.titlebars.buttons", _buttons("XIA", "M")),
-    "rightbuttons": Tweak("close, minimize and maximize are on the right", "look.titlebars.buttons", _buttons("M", "IAX")),
+    "notitle": Tweak("maximized windows have no title bar", _full_size("true")),
+    "title": Tweak("maximized windows have a title bar", _full_size("false")),
+    "topmenu": Tweak("programs' menus are at the top of the screen", _menus(layout.GLOBAL)),
+    "windowmenu": Tweak("programs' menus are in their windows", _menus(layout.WINDOW)),
+    "leftbuttons": Tweak("close, minimize and maximize are on the left", _buttons("XIA", "M")),
+    "rightbuttons": Tweak("close, minimize and maximize are on the right", _buttons("M", "IAX")),
 }  # fmt: skip
 
 
+def _panels(about: str, bars: tuple[panels.Bar, ...], *others: str) -> Tweak:
+    """``others``: the tweaks that suit it. It has what they have, and does not depend on them: somebody may have a theme
+    of their own with the name of one."""
+    more = {part: content for name in others for part, content in TWEAKS[name].parts.items()}
+    return Tweak(about, {"panels": Content(panels.settings(bars)), **more})
+
+
+PANELS = {
+    "classicpanel": _panels("a bar at the bottom, with the titles of open windows", panels.CLASSIC, "windowmenu", "title"),
+    "kdepanel": _panels("KDE's own: a floating bar at the bottom, with icons", panels.KDE, "windowmenu", "title"),
+    "dockpanel": _panels("a bar with menus at the top, and a dock at the bottom", panels.DOCK, "topmenu", "notitle"),
+}
+ALL = TWEAKS | PANELS
+
+
 def _made(name: str) -> Layer:
-    t = TWEAKS[name]
-    v = Layer(name, {t.part: deepcopy(t.content)}, source.BUILT_IN, family=f"retheme-{name}")
+    v = Layer(name, deepcopy(ALL[name].parts), source.BUILT_IN, family=f"retheme-{name}")
     v.hash = v.digest()
-    v.parts[t.part].theme = str(v.ref)
+    for content in v.parts.values():
+        content.theme = str(v.ref)
     return v
 
 
 def is_one(v: Layer) -> bool:
     """Whether a version is a tweak: one of retheme's, or the same saved by the user."""
-    return v.name in TWEAKS and (v.origin == source.BUILT_IN or v.hash == _made(v.name).hash)
+    return v.name in ALL and (v.origin == source.BUILT_IN or v.hash == _made(v.name).hash)
 
 
 def get(name: str) -> Layer | None:
     """The tweak of that name as it is in this retheme, stored or not. None if there is none, or if another
     theme has the name."""
-    here = store.newest(name) if name in TWEAKS else None
-    if name not in TWEAKS or (here and not is_one(here)):
+    here = store.newest(name) if name in ALL else None
+    if name not in ALL or (here and not is_one(here)):
         return None
     v = _made(name)
     return store.get(v.ref) or v
 
 
 def every() -> list[Layer]:
-    return [v for name in TWEAKS if (v := get(name))]
+    return [v for name in ALL if (v := get(name))]
+
+
+def takes_titles(v: Layer) -> bool:
+    """Whether a version is a tweak with which maximized windows have no title bar."""
+    return is_one(v) and MAXIMIZED in v.parts and v.parts[MAXIMIZED].settings == _full_size("true")[MAXIMIZED].settings
 
 
 def keep(v: Layer) -> None:

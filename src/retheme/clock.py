@@ -9,10 +9,14 @@ A theme can say how many pixels it wants (``PIXELS``, next to the clock's own se
 not mind it). Loading then writes the points that come closest on this screen, and notes these and the theme's own
 (``POINTS``). Reading gives the theme's own again, as long as nobody chose another size in Plasma since. Older
 versions of retheme use the points that are in the theme.
+
+A layout that goes with any theme cannot know how many pixels that is. It says ``TEXT`` instead, and gets a clock as
+large and as bold as the letters in menus, whatever the font is. This clock also follows when only the font changes.
 """
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import math
@@ -20,13 +24,26 @@ import os
 import re
 import subprocess
 from collections.abc import Mapping
+from typing import NamedTuple
 
 from retheme.personal import Layout
 
 PLUGIN = "org.kde.plasma.digitalclock"
 SIZE, USUAL = "fontSize", "10"  # Plasma does not write down what is usual
 PIXELS, POINTS = "rethemePixels", "rethemePoints"
+TEXT = "text"  # in place of a number of pixels
+WEIGHT, REGULAR = "fontWeight", "400"  # which Plasma does not write down either
 _WIDGET = re.compile(r"(Containments\]\[\d+)\]\[Applets\]\[\d+")
+
+
+class Letters(NamedTuple):
+    """Those in menus: how many pixels high, and how bold. If no font is chosen, Plasma's has 10 points."""
+
+    pixels: int = 13
+    weight: str = REGULAR
+
+
+USUAL_LETTERS = Letters()
 #: what Qt takes for a screen that does not say how large it is
 UNKNOWN = 100.0
 
@@ -69,18 +86,47 @@ def _clocks(layout: Layout) -> list[tuple[str, int]]:
     return out
 
 
-def fitted(layout: Layout) -> Layout:
-    """A theme's layout with its clocks as large on this screen as it wants them."""
+def letters(font: str | None) -> Letters:
+    """From how Qt writes a font down: ``Noto Sans,10,-1,5,400,…``, which is its name, points or pixels, and weight."""
+    _, points, pixels, _, weight, *_ = (font or "").split(",") + [""] * 5
+    size = USUAL_LETTERS.pixels
+    with contextlib.suppress(ValueError, OverflowError):
+        if int(pixels or 0) > 0:
+            size = int(pixels)
+        elif float(points) > 0:
+            size = round(float(points) * 96 / 72)
+    # (below 100, it is from Qt 5, which counted otherwise)
+    return Letters(size, weight if weight.isdecimal() and 100 <= int(weight) <= 1000 else REGULAR)
+
+
+def follows(layout: Layout) -> bool:
+    """Whether it has a clock that is as large as the text in menus."""
+    return any(layout[group][PIXELS] == TEXT for group, _ in _clocks(layout))
+
+
+def refitted(layout: Layout, text: Letters) -> Layout:
+    """The layout as it is now, with clocks of that kind like the text that will be."""
+    now, out = themed(layout), dict(layout)
+    fresh = fitted(now, text)
+    return out | {group: fresh[group] for group, _ in _clocks(now) if now[group][PIXELS] == TEXT}
+
+
+def fitted(layout: Layout, text: Letters = USUAL_LETTERS) -> Layout:
+    """A theme's layout with its clocks as large on this screen as it wants them. ``text``: the letters in menus."""
     found = _clocks(layout)
     if not found:
         return layout
     screens, out = densities(), dict(layout)
     for group, screen in found:
         pixels, own = out[group][PIXELS] or "", out[group].get(SIZE) or ""
-        size = own
+        size, note, bold = own, "", {}
+        if pixels == TEXT:
+            pixels = str(text.pixels)
+            if WEIGHT not in out[group]:  # without one, some fonts give their thinnest letters
+                bold, note = {WEIGHT: text.weight}, f" {text.weight}"
         if screens and pixels.isdecimal() and 0 < int(pixels) < 1000:
             size = str(points(int(pixels), screens[min(screen, len(screens) - 1)]))
-        out[group] = out[group] | {SIZE: size, POINTS: f"{size} {own}"}
+        out[group] = out[group] | {SIZE: size, POINTS: f"{size} {own}{note}"} | bold
     return out
 
 
@@ -90,15 +136,25 @@ def themed(layout: Layout) -> Layout:
     for group, _ in _clocks(layout):
         keys = dict(out[group])
         if note := keys.pop(POINTS, None):
-            size, _, own = note.partition(" ")
+            size, own, weight = _noted(note)
             if keys.get(SIZE, USUAL) == size:
                 keys[SIZE] = own
+                if keys.get(WEIGHT, REGULAR) == weight:
+                    keys.pop(WEIGHT, None)
             else:
                 del keys[PIXELS]
             out[group] = keys
     return out
 
 
+def _noted(note: str) -> tuple[str, str, str]:
+    """What loading gave a clock: the points, those of the theme, and the weight if that is the text's."""
+    size, own, weight, *_ = [*note.split(" "), "", ""]
+    return size, own, weight
+
+
 def kept(keys: Mapping[str, str | None], own: str | None) -> bool:
-    """Whether a clock still has the size that loading gave it, for a theme with this one."""
-    return PIXELS in keys and keys.get(POINTS) == f"{keys.get(SIZE, USUAL)} {own or ''}"
+    """Whether a clock still is as loading made it, for a theme with this size."""
+    size, before, weight = _noted(keys.get(POINTS) or "")
+    return (PIXELS in keys and POINTS in keys and (size, before) == (keys.get(SIZE, USUAL), own or "")
+            and weight in ("", keys.get(WEIGHT, REGULAR)))  # fmt: skip

@@ -39,7 +39,8 @@
   `macintosh`. Kate and VS Code follow, too.
 - ↩️ **Takes it back:** `retheme undo` returns to what you had, up to ten steps.
 - 💾 **Saves your own:** your desktop becomes a theme like the others, and keeps its older versions.
-- 🧩 **Mixes:** put themes on top of each other, or take just the icons from one.
+- 🧩 **Mixes:** put themes on top of each other, or take just the icons from one. Small ones for that are
+  [built in](#tweaks-and-panel-layouts): other panels, menus at the top, no title bars.
 - 📦 **Shares:** pack themes into one file with all they need, and install such packs from the web.
 - 📌 **Leaves what's yours alone:** the programs you pinned, your shortcuts and your window rules stay.
 
@@ -179,7 +180,7 @@ retheme amiga:-wallpaper,-fonts   # without its wallpaper and its fonts
 ```
 
 You can stack as many as you like. Here, one part of another theme, a small theme with only your fonts and a
-[tweak](#tweaks) go on top of `nord`:
+[tweak](#tweaks-and-panel-layouts) go on top of `nord`:
 
 <p align="center">
   <picture>
@@ -213,23 +214,48 @@ retheme save myfonts:look.fonts   # a small theme with only your fonts…
 retheme win95 myfonts             # …to put on top of others
 ```
 
-### Tweaks
+### Tweaks and panel layouts
 
-A tweak is a tiny theme that changes one thing, to put on top of a full one. Some that are good with any theme are built
-into retheme:
+Some small themes are built into retheme. There is nothing to install, they go on top of any theme, and by themselves
+they change only what they are for: `retheme kdepanel` keeps the theme you have.
 
-```sh
-retheme win95 topmenu notitle
-```
+**Panel layouts** give a theme other panels:
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img alt="The black and white desktop of macintosh with a bar at the bottom: menu, pinned programs, two open windows with their titles, tray and clock" src="docs/images/classicpanel.png"><br><code>retheme macintosh classicpanel</code></td>
+    <td align="center" width="33%"><img alt="The desktop of nord_light with KDE's floating bar at the bottom, in which programs are icons only" src="docs/images/kdepanel.png"><br><code>retheme nord_light kdepanel</code></td>
+    <td align="center" width="33%"><img alt="The desktop of gruvbox with the menus of the terminal in a bar at the top, and a short dock with icons in the middle of the lower edge" src="docs/images/dockpanel.png"><br><code>retheme gruvbox dockpanel</code></td>
+  </tr>
+</table>
+
+| Panel layout | What you get | Goes along with it |
+|---|---|---|
+| `classicpanel` | a bar at the bottom: menu, desktops, windows with their titles, tray and clock | `windowmenu` `title` |
+| `kdepanel` | KDE's own panel, as it comes with Plasma 6.7: floating, with programs as icons | `windowmenu` `title` |
+| `dockpanel` | a bar at the top with the program's name and menus, tray and clock, and a dock that makes way for windows | `topmenu` `notitle` |
+
+The programs you pinned move to the new panel. What goes along is only a suggestion: a tweak after it wins, as in
+`retheme gruvbox dockpanel title`, and so does one that you always have on top.
+
+**Tweaks** change one thing each. Here, the upper half is without the tweak and the lower half with it:
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img alt="Above, a terminal with its menus below the title bar. Below, they are at the top of the screen" src="docs/images/topmenu.png"><br><code>retheme nord_light topmenu</code></td>
+    <td align="center" width="33%"><img alt="Above, a maximized window with a title bar and buttons. Below, it starts with its tool bar" src="docs/images/notitle.png"><br><code>retheme nord_light notitle</code></td>
+    <td align="center" width="33%"><img alt="Above, a window with its buttons on the right. Below, they are on the left" src="docs/images/leftbuttons.png"><br><code>retheme nord_light leftbuttons</code></td>
+  </tr>
+</table>
 
 | Tweak | Its opposite | What it changes |
 |---|---|---|
-| `notitle` | `title` | maximized windows have no title bar, or have one |
 | `topmenu` | `windowmenu` | programs' menus are at the top of the screen, or in their windows |
+| `notitle` | `title` | maximized windows have no title bar, or have one |
 | `leftbuttons` | `rightbuttons` | close, minimize and maximize are on the left, or on the right |
 
-By itself, `retheme notitle` changes only that and keeps the theme you have. To have one with every theme, add it to
-`always` ([below](#make-it-yours)). If you saved a theme with one of these names, the name stays yours.
+They add up: `retheme win95 topmenu notitle`. To have a tweak or a panel layout with every theme, add it to `always`
+([below](#make-it-yours)). If you saved a theme with one of these names, the name stays yours.
 
 Without a title bar, a maximized window has no buttons either: `Meta+PgUp` makes it smaller again, and `Alt+F4` closes it.
 
@@ -333,7 +359,7 @@ retheme export mine other --file cool_themes.tar.gz
 
 - **Themes bring their own panels**, on the first screen; those on other screens go. Your pinned programs
   move to the new taskbar, and `retheme undo` puts your panels back. To keep yours for good, see
-  [Make it yours](#make-it-yours).
+  [Make it yours](#make-it-yours); for other ones, see [panel layouts](#tweaks-and-panel-layouts).
 - **Panels vanish for a moment** when they or the fonts change, because Plasma's shell restarts. Your
   windows stay. If only fonts change, `--keep-shell` avoids it, but the panels' text keeps the old font
   until you log in again.

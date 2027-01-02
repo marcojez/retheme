@@ -3,6 +3,21 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## Next
+
+**Panel layouts: other panels for any theme**, built into retheme like the tweaks. `retheme win95 kdepanel` has the looks of
+Windows 95 with KDE's own panel, and `retheme kdepanel` alone keeps the theme you have.
+
+- `classicpanel`: a bar at the bottom, with the titles of open windows, like that of Gruvbox and Nord.
+- `kdepanel`: KDE's own floating panel, as it comes with Plasma 6.7.
+- `dockpanel`: a bar at the top with the program's menus, and a dock at the bottom that makes way for windows.
+- They also say where menus are and whether maximized windows have a title bar, as suits them. A tweak after them wins
+  (`retheme gruvbox dockpanel title`), and so do your `always` and your rules in the configuration.
+- `always = ["kdepanel"]` has the same panel with every theme.
+- The clock of `classicpanel` is as large as the text in menus, whatever font the theme has. It also follows if you load only
+  another theme's fonts.
+- `retheme list` shows them below the tweaks. If you saved a theme with one of these names, the name stays yours.
+
 ## 0.13.0
 
 **Programs installed as snaps get the theme's icon, too**, such as Firefox in Kubuntu. Their menu entries name a picture of

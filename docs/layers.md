@@ -6,7 +6,7 @@ What a theme is, and the rules for loading, saving, versions and exchange. How t
 ## In short
 
 - There are only **themes**. Each says where it came from: `snapshot`, or the address or file it was
-  [installed from](packs.md). A few are built into retheme; all of these are [tweaks](#tweaks) so far.
+  [installed from](packs.md). A few are built into retheme: [tweaks](#tweaks), some of which are panel layouts.
 - A theme is a table of **parts** (`look.icons`, `menubar`, …). Loading it leaves the parts it does not
   have as they are.
 - Themes are **layered**: `retheme macintosh topmenu win95:look.icons`. For each part, the last
@@ -209,10 +209,20 @@ These are built into retheme: `notitle` and `title`, `topmenu` and `windowmenu`,
 make sense with any theme. They are in `tweaks.py`, in pairs, so that each can be taken back without loading the
 theme again. Only settings belong there: what needs files or is a matter of taste is a theme.
 
+**Panel layouts** are tweaks, too: `classicpanel`, `kdepanel` and `dockpanel`, in `panels.py`. They have the part `panels`, and
+with it `menubar` and `look.titlebars.maximized`, as a layout is made for menus and title bars in certain places.
+
+- They take these two from the other tweaks when retheme makes them, and do not depend on them: somebody may have a theme
+  of their own called `notitle`.
+- They name only widgets that come with Plasma, and no files, not even a picture for the menu's button.
+- `kdepanel` is a copy of what KDE's template makes (`org.kde.plasma.desktop.defaultPanel`), not what the system has:
+  distributions change it, and a version has the same hash everywhere. Another default in Plasma is a new version here.
+
 - They are themes like the others, with the origin `retheme`. Loading or exporting one stores it, so undo steps,
   saved themes and packs can depend on its version. Looking at one does not.
-- Naming a tweak is like naming its part: rules in the configuration do not take it away, and it wins over
-  `always`. So with `always = ["notitle"]`, `retheme win95 title` is an exception.
+- Naming a tweak is like naming the part it is for: rules in the configuration do not take it away, and it wins over
+  `always`. So with `always = ["notitle"]`, `retheme win95 title` is an exception. Of a panel layout, this goes for the
+  panels only: nobody said anything about title bars with `retheme win95 kdepanel`, so `notitle` stays.
 - They cannot be changed or removed. A theme the user saved under the name of one takes its place, unless it has the
   same hash: then it is the tweak.
 - A theme in a pack is a tweak only if its hash says so. Another with the name of one gets a new name, or is refused.
@@ -388,6 +398,10 @@ other text, so a theme says how many pixels it wants, `rethemePixels` next to th
 that come closest on that panel's screen and notes them in `rethemePoints`; `diff` does not count that as a change, and `save`
 stores what the theme had. A size chosen in the clock's settings since then is a change, and is stored without these two keys. Older versions of retheme
 use the points in the theme.
+
+A layout that goes with any theme, as `classicpanel`, has `rethemePixels=text`: as many as the letters in menus have, and as bold. This is the
+one thing in the panels that changes with another part, `look.fonts.interface`. So loading only fonts restarts Plasma's shell for
+such a clock, even with `--keep-shell`, and `retheme a b` still ends the same as `a` and then `b`.
 
 ## Coming from 0.1
 

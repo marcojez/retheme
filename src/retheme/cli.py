@@ -12,7 +12,7 @@ from retheme import __version__, choose, config, live, paths, shortcuts, source,
 from retheme.layers import Layer, Ref, plan, plan_files, plan_menu
 from retheme.live import BusError
 from retheme.kconfig import KFile
-from retheme.parts import DOLPHIN, SAVED, expand, phrase
+from retheme.parts import DOLPHIN, MAXIMIZED, SAVED, expand, phrase
 
 COMMANDS = ("list", "status", "show", "versions", "deps", "diff", "check", "load", "save", "undo",
             "bake", "remove", "clean", "export", "install", "import", "update", "config", "help")  # fmt: skip
@@ -146,7 +146,8 @@ def cmd_load(args: argparse.Namespace) -> None:
               "window, load the theme again afterwards.")  # fmt: skip
     if result.new_fonts:
         print("Its fonts are new here: programs that are open show other ones until you open them again.")
-    if any(c.layer.name == tweaks.NO_TITLE and c.layer.parts for c in chosen[:len(args.names)]):
+    if any(tweaks.takes_titles(c.layer) and c.layer.parts[MAXIMIZED] is s.parts[MAXIMIZED]
+           for c in chosen[:len(args.names)]):  # fmt: skip
         print(f"Windows have no title bar from the next time you maximize them, so no buttons either{_keys()}")
     print(f"Loaded {s.title} ({len(result.changes)} settings changed). Back: retheme undo")
 

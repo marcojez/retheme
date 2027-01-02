@@ -220,7 +220,8 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
         head.append(f" @{v.ref.short.partition('@')[2]}", "dim not bold")
     if v.title not in ("", v.name):
         head.append(f"  {v.title}", "not bold")
-    facts = [source.words(v.origin), "a tweak" if tweaks.is_one(v) else "", when(v.date)]
+    small = ("a panel layout" if v.name in tweaks.PANELS else "a tweak") if tweaks.is_one(v) else ""
+    facts = [source.words(v.origin), small, when(v.date)]
     have = [x.hash for x in store.versions(v.name)] or [v.hash]
     place = have.index(v.hash) if v.hash in have else 0
     facts.append("the only version" if len(have) == 1 else f"newest of {len(have)} versions"
@@ -258,8 +259,12 @@ def theme(v: Layer, *, left_out: Iterable[str], json_: bool) -> None:
 # ------------------------------------------------------------------ list
 
 
-TWEAKS = "Tweaks"
-TWEAKS_ARE = ": one change each, to put on top of a full theme: retheme THEME notitle"
+TWEAKS, PANELS = "Tweaks", "Panel layouts"
+#: what is to be said of a category, after its name
+ABOUT = {
+    TWEAKS: ": one change each, to put on top of a full theme: retheme THEME notitle",
+    PANELS: ": other panels for any theme, with menus and title bars to suit: retheme THEME kdepanel",
+}
 
 
 @dataclass(frozen=True)
@@ -304,9 +309,10 @@ def _rows() -> list[_Row]:
         v = small.get(name) or here[name][0]
         group = known[name].group if name in known and (
             source.is_default(v.origin) or v.origin.startswith(repository)) else ""  # fmt: skip
-        category = TWEAKS if name in small else group
-        place = len(groups) + 1 if category == TWEAKS else groups.index(group) if group else len(groups)
-        about = tweaks.TWEAKS[name].about if name in small else ""
+        category = group if name not in small else PANELS if name in tweaks.PANELS else TWEAKS
+        place = (len(groups) + 1 + [*ABOUT].index(category) if category in ABOUT else
+                 groups.index(group) if group else len(groups))  # fmt: skip
+        about = tweaks.ALL[name].about if name in small else ""
         out.append(_Row(v, len(here.get(name, [v])), category, place, about))
     return out
 
@@ -323,7 +329,7 @@ def themes(*, by: Sequence[str] = ("origin", "category"), json_: bool) -> None:
         as_json([{
             "name": r.v.name, "version": r.v.hash, "title": r.v.title, "origin": r.v.origin, "category": r.category,
             "versions": r.number, "parts": list(r.v.parts), "in_use": used.get(r.v.name, []),
-            "problems": [vars(t) for t in wrong[r.v.name]], "tweak": r.category == TWEAKS,
+            "problems": [vars(t) for t in wrong[r.v.name]], "tweak": r.category in ABOUT,
         } for r in rows])  # fmt: skip
         return
     out = console()
@@ -364,7 +370,7 @@ def themes(*, by: Sequence[str] = ("origin", "category"), json_: bool) -> None:
                 out.print()
             gap = False  # not between a title and the one below it
             out.print("  " * depth + f"[{'cyan' if depth else 'bold'}]{escape(name)}[/]"
-                      + (f"[dim]{TWEAKS_ARE}[/]" if name == TWEAKS else ""))  # fmt: skip
+                      + (f"[dim]{ABOUT[name]}[/]" if name in ABOUT else ""))  # fmt: skip
         before, gap = names, True
         table = Table.grid(padding=(0, 2, 0, 0))
         for width in (*widths, None):
@@ -687,6 +693,7 @@ def help_names() -> None:
         ("retheme mine:-panels", "everything but the panels"),
         ("retheme mine:all", "everything, whatever the configuration says"),
         ("retheme win95 notitle", "a tweak on top, a theme with only one small change (retheme list shows them)"),
+        ("retheme win95 kdepanel", "with other panels: a layout that comes with retheme"),
         ("retheme save small:look.fonts", "a theme with only fonts, to put on top of others"),
         ("retheme save backup:all", "the whole desktop"),
         ("retheme export mine:look", "only the look goes into the file"),

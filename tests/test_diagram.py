@@ -1,10 +1,12 @@
 """The README's picture of themes on top of each other: up to date, and what retheme does."""
 
+import re
 import runpy
 from pathlib import Path
 
 import pytest
 
+from retheme import tweaks
 from retheme.layers import Content, Layer, stack
 from retheme.parts import PARTS
 
@@ -32,3 +34,14 @@ def test_the_picture_shows_what_retheme_does():
         assert result.parts[called] is layers[DIAGRAM["wins"](part)].parts[called]
     command = "retheme " + " ".join(layer.name for layer in layers[1:])
     assert command in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_the_readme_shows_what_is_built_in():
+    """If a picture is missing: tools/pictures.sh"""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert all(f"| `{name}` |" in text for name in tweaks.ALL)
+    shown = set(re.findall(r'src="docs/images/([^"]+[.]png)"', text))
+    assert shown == {p.name for p in (ROOT / "docs/images").glob("*.png")}
+    for name, command in re.findall(r'src="docs/images/([^"]+)[.]png"><br><code>(.*?)</code>', text):
+        theme = re.search(rf"\[{name}\]=(\w+)", (ROOT / "tools/pictures.sh").read_text(encoding="utf-8"))[1]
+        assert command == f"retheme {theme} {name}" and name in tweaks.ALL
