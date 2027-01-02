@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from retheme import (
-    assets, clock, config, favourites, gtk, konsole, live, paths, personal, shortcuts, state, store, zoom,
+    assets, clock, config, favourites, gtk, konsole, live, paths, personal, shortcuts, snaps, state, store, zoom,
 )  # fmt: skip
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
@@ -28,6 +28,7 @@ __all__ = ["current", "load", "loaded", "save", "set_loaded", "take", "undo", "u
 KEEP_UNDO = 10
 ACCENT = ("General", "accentColorFromWallpaper")
 SHORTCUTS = "kglobalshortcutsrc"
+ICONS = "look.icons"
 
 
 class SwitchError(RuntimeError):
@@ -105,6 +106,7 @@ def undo(*, restart: bool = True) -> tuple[Layer, Result]:
     before = state.read(entries[0])
     # (the wallpaper is not in ``s`` if Plasma was not there to ask)
     set_loaded({p: before.get(p) for p in (*s.parts, "look.wallpaper")})
+    result.warnings += _name_snaps(s)
     shutil.rmtree(entries[0])
     store.tidy()
     return s, result
@@ -280,8 +282,20 @@ def load(
         raise SwitchError(f"{len(left)} settings did not stick: {names}")
     if backup:
         set_loaded({p: content.theme for p, content in s.parts.items() if content.theme})
+        warnings += _name_snaps(s)
         store.tidy()
     return Result(changes + files + menu, warnings, new_fonts)
+
+
+def _name_snaps(s: Layer) -> list[str]:
+    """Snaps follow the icons, as long as these are from a theme. To be called once that is noted."""
+    if ICONS not in s.parts:
+        return []
+    try:
+        snaps.follow(s.value("kdeglobals", "Icons", "Theme") if ICONS in loaded() else None)
+    except OSError as error:
+        return [f"icons of snaps: {error}"]
+    return []
 
 
 def _new_fonts(s: Layer) -> bool:

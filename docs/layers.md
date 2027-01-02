@@ -45,7 +45,7 @@ Only the ends of the tree have content; the others are names for a group.
 | `look.titlebars.style`, `.buttons` | title bar theme and borders; which buttons, on which side |
 | `look.titlebars.maximized` | whether maximized windows have a title bar, too |
 | `look.panelstyle` | Plasma style |
-| `look.icons` | |
+| `look.icons` | also those of programs installed as snaps, if the theme has one for them |
 | `look.pointer.theme`, `.size` | |
 | `look.fonts.interface`, `.fixed`, `.titles` | |
 | `look.wallpaper`, `look.splash`, `look.lockscreen` | |
