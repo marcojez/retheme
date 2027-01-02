@@ -14,7 +14,7 @@ from retheme.live import BusError
 from retheme.kconfig import KFile
 from retheme.parts import DOLPHIN, MAXIMIZED, SAVED, expand, phrase
 
-COMMANDS = ("list", "status", "show", "versions", "deps", "diff", "check", "load", "save", "undo",
+COMMANDS = ("list", "status", "show", "versions", "deps", "diff", "check", "load", "save", "undo", "redo",
             "bake", "remove", "clean", "export", "install", "import", "update", "config", "help")  # fmt: skip
 #: commands of retheme 0.1 -> what to use now
 GONE = {"delete": "remove", "uninstall": "remove"}
@@ -194,15 +194,18 @@ def _dry_run(s: Layer, chosen: list[choose.Chosen]) -> None:
 
 
 def cmd_undo(args: argparse.Namespace) -> None:
-    from retheme.switch import SwitchError, undo
+    from retheme.switch import SwitchError, redo, undo
 
+    back = args.command == "undo"
     try:
-        s, result = undo(restart=not args.keep_shell)
+        s, result = (undo if back else redo)(restart=not args.keep_shell)
     except SwitchError as error:
         raise SystemExit(f"retheme: {error}") from None
     for w in result.warnings:
         print(f"warning: {w}", file=sys.stderr)
-    print(f"Back to {s.title or 'the previous look'} ({len(result.changes)} settings changed)")
+    where = f"{'Back' if back else 'Forward'} to {s.title or ('the previous look' if back else 'the look after it')}"
+    print(f"{where} ({len(result.changes)} settings changed). "
+          + ("Forward again: retheme redo" if back else "Back: retheme undo"))  # fmt: skip
 
 
 # ------------------------------------------------------------------ saving and moving
@@ -292,8 +295,8 @@ def _ways_out(users: Iterable[Iterable[str]]) -> list[str]:
     out = [f"To make {_and(own)} independent: retheme bake {' '.join(own)}"] if own else []
     if any(n in here and n not in top for n in names):
         out.append("Old versions that nothing needs go with: retheme clean")
-    if any(n.startswith("undo step") for n in names):
-        out.append("Undo steps go with: retheme clean --undo")
+    if any(n.startswith(("undo step", "redo step")) for n in names):
+        out.append("Undo and redo steps go with: retheme clean --undo")
     return out
 
 
@@ -352,10 +355,10 @@ def cmd_bake(args: argparse.Namespace) -> None:
 def cmd_clean(args: argparse.Namespace) -> None:
     from retheme import compare, migrate
 
-    always, steps = compare.always_refs(config.read()), state.undo_entries()
+    always, steps = compare.always_refs(config.read()), state.steps()
     idle, old = compare.unneeded(always), migrate.kept()
     without = compare.unneeded(always, undo=False) if steps else idle
-    more = f"{store.count(len(without) - len(idle), 'more version')} only needed by undo steps: retheme clean --undo"
+    more = f"{store.count(len(without) - len(idle), 'more version')} only needed by undo and redo steps: retheme clean --undo"
     if args.undo:
         idle = without
     if not idle and not old.exists() and not (args.undo and steps):
@@ -363,12 +366,12 @@ def cmd_clean(args: argparse.Namespace) -> None:
         return
     size = 0
     if args.undo and steps:
-        for number, folder in enumerate(steps, 1):
+        for name, folder in steps:
             step = Layer.load(folder)
             size += _size(folder)
-            print(f"  undo step {number}  {step.date[:16].replace('T', ' ')}  {step.title or 'no theme'}")
-        print("An undo step can be the only copy of a desktop you never saved. To keep one, go back to it "
-              "first (retheme undo) and save it.")  # fmt: skip
+            print(f"  {name}  {step.date[:16].replace('T', ' ')}  {step.title or 'no theme'}")
+        print("A step can be the only copy of a desktop you never saved. To keep one, go to it first "
+              "(retheme undo, or redo) and save it.")  # fmt: skip
     for v in idle:
         weight = _size(v.folder) if v.folder else 0
         size += weight
@@ -384,13 +387,13 @@ def cmd_clean(args: argparse.Namespace) -> None:
             print("Nothing was deleted")
             return
     print("Deleting… icons are many small files, so this can take a moment", flush=True)
-    for folder in steps if args.undo else ():
+    for _, folder in steps if args.undo else ():
         shutil.rmtree(folder)
     store.remove([v.ref for v in idle])
     store.tidy()
     shutil.rmtree(old, ignore_errors=True)
     print(f"Deleted {store.count(len(idle), 'version')}"
-          + (f" and {store.count(len(steps), 'undo step')}" if args.undo and steps else ""))  # fmt: skip
+          + (f" and {store.count(len(steps), 'step')} of undo and redo" if args.undo and steps else ""))  # fmt: skip
     if len(without) > len(idle):
         print(f"There are {more}")
 
@@ -623,9 +626,10 @@ ABOUT = {
     "load": "switch to a theme, or to several on top of each other",
     "save": "save the desktop as a theme, or as a new version of one",
     "undo": "go back to before the last load",
+    "redo": "go forward again after undo, until you load another theme",
     "remove": "remove a theme, or one version of it, unless something needs it",
     "bake": "make a theme independent of others, by giving it copies of what it takes from them",
-    "clean": "delete old versions that nothing needs, and undo steps if you want",
+    "clean": "delete old versions that nothing needs, and the steps of undo and redo if you want",
     "export": "write themes to a file, with all the icons, fonts and so on they use; install reads it",
     "install": "get themes: by name from the default repository, from an address or from a file",
     "import": "the same as install, to go with export",
@@ -695,8 +699,8 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument("name", metavar="NAME[:PARTS]", help="its name, and the parts to save if not the usual "
                    "ones: backup:all")  # fmt: skip
     q.add_argument("--force", action="store_true", help=argparse.SUPPRESS)  # until 0.1
-    q = add("undo", cmd_undo)
-    q.add_argument("--keep-shell", action="store_true", help=keep)
+    for name in ("undo", "redo"):
+        add(name, cmd_undo).add_argument("--keep-shell", action="store_true", help=keep)
     q = add("bake", cmd_bake)
     q.add_argument("names", metavar=some, nargs="+", help=f"{parts}; only those are baked then, the others "
                    "stay as they are")  # fmt: skip
@@ -708,7 +712,7 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument("--builtin", dest="default", action="store_true", help=argparse.SUPPRESS)  # until 0.10
     q.add_argument("--force", action="store_true", help="even if something needs them")
     q = add("clean", cmd_clean)
-    q.add_argument("--undo", action="store_true", help="delete all undo steps, too, and what only they needed")
+    q.add_argument("--undo", action="store_true", help="delete all steps of undo and redo, too, and what only they needed")
     q.add_argument("-y", "--yes", action="store_true", help="do not ask")
     q = add("export", cmd_export)
     q.add_argument("names", metavar=some, nargs="+", help=parts)

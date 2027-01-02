@@ -443,7 +443,8 @@ def status(*, json_: bool) -> None:
         if top and top.hash != ref.hash:
             notes[text] = Text(f"   {SIGNS['note'][0]} newest: {top.ref.short}", "cyan")
     if json_:
-        as_json({"parts": source, "undo": len(state.undo_entries()), "changed": {
+        as_json({"parts": source, "undo": len(state.undo_entries()),
+                 "redo": len(state.entries(state.REDO)), "changed": {
             p: [{"file": c.file, "group": c.group, "key": c.key, "theme": c.new, "now": c.old}
                 for c in cs] for p, cs in edits.items()}})  # fmt: skip
         return

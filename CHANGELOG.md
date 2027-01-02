@@ -18,6 +18,19 @@ Windows 95 with KDE's own panel, and `retheme kdepanel` alone keeps the theme yo
   another theme's fonts.
 - `retheme list` shows them below the tweaks. If you saved a theme with one of these names, the name stays yours.
 
+**`retheme redo` goes forward again after `retheme undo`**, as many steps as you went back.
+
+- It brings back just what you left, with the changes you had made by hand. Loading another theme ends it.
+- If you change something between the two, `redo` goes over it, and the next `undo` brings it back.
+- `retheme clean --undo` deletes these steps, too. Until then, the versions of themes they need stay.
+- If you have a theme called `redo`, load it with `retheme load redo`.
+
+Fixed:
+
+- `retheme undo` did not bring back a file of yours that a theme's part `extra` had replaced, if it was not among the `extra`
+  paths in your own configuration.
+- A wallpaper of just one colour came back black, with `undo` and with saved themes, until the next login.
+
 ## 0.13.0
 
 **Programs installed as snaps get the theme's icon, too**, such as Firefox in Kubuntu. Their menu entries name a picture of

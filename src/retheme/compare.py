@@ -138,9 +138,9 @@ def configuration() -> Iterator[Trouble]:
 
 
 def unneeded(always: Iterable[Ref], undo: bool = True) -> list[Layer]:
-    """Versions that are neither the newest nor needed by anything. ``undo``: undo steps count."""
+    """Versions that are neither the newest nor needed by anything. ``undo``: the steps of undo and redo count."""
     roots = {*map(Ref.parse, state.loaded().values()), *always}
-    for folder in state.undo_entries() if undo else ():
+    for _, folder in state.steps() if undo else ():
         roots |= set(store.links(Layer.load(folder)))
     everything = list(store.every())
     roots |= {v.ref for name in store.names() if (v := store.newest(name))}

@@ -37,7 +37,7 @@
 - 🎨 **Changes the whole desktop at once:** colours, widgets, title bars, icons, fonts, wallpaper and
   terminal, and panels to match: a taskbar with a Start button for `win95`, the menus along the top for
   `macintosh`. Kate and VS Code follow, too.
-- ↩️ **Takes it back:** `retheme undo` returns to what you had, up to ten steps.
+- ↩️ **Takes it back:** `retheme undo` returns to what you had, up to ten steps, and `retheme redo` goes forward again.
 - 💾 **Saves your own:** your desktop becomes a theme like the others, and keeps its older versions.
 - 🧩 **Mixes:** put themes on top of each other, or take just the icons from one. Small ones for that are
   [built in](#tweaks-and-panel-layouts): other panels, menus at the top, no title bars.
@@ -164,6 +164,7 @@ $ retheme undo
 | `retheme` | lists your themes by where they are from, then by category; `*` marks the one in use |
 | `retheme NAME` | switches to it |
 | `retheme undo` | goes back; works several times in a row |
+| `retheme redo` | goes forward again after `undo`, until you load another theme |
 | `retheme save NAME` | saves the desktop as it is now |
 | `retheme NAME -n` | only shows what would change |
 | `retheme help` | explains the rest |
@@ -287,7 +288,7 @@ retheme versions mine             # lists them, with what changed in each
 retheme mine@-1                   # the one before the newest
 retheme mine@4b7d                 # a certain one, by the start of its name
 retheme clean                     # deletes those that nothing needs, after asking
-retheme clean --undo              # the undo steps, too, and what only they needed
+retheme clean --undo              # the steps of undo and redo, too, and what only they needed
 ```
 
 A theme you save on top of another one refers to it instead of copying it. retheme therefore won't
@@ -392,7 +393,7 @@ retheme export mine other --file cool_themes.tar.gz
 |---|---|
 | All themes, with their versions | `~/.local/share/retheme` |
 | The configuration | `~/.config/retheme/config.toml` |
-| Undo steps (the last 10) | `~/.local/state/retheme` |
+| Steps of undo and redo (the last 10) | `~/.local/state/retheme` |
 | Copies for KDE of the themes' files | the usual KDE folders, named `Retheme-*` or `org.retheme.*` |
 | Icons and fonts that came with themes | `~/.local/share/icons` and `fonts`; they go when no theme uses them any more |
 | Menu entries of snaps, with the theme's icon | `~/.local/share/applications`; they go with the theme's icons. Each says in its first line that it is from retheme |

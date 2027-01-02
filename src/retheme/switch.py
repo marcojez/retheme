@@ -17,13 +17,13 @@ from retheme import (
 from retheme.kconfig import KFile, base_name, write_atomic
 from retheme.layout import PANEL
 from retheme.layers import (
-    STEP, Change, Content, Layer, Ref, Wallpaper, capture, image_file, personal_values, plan,
+    STEP, Change, Content, Layer, Ref, Wallpaper, capture, digest, image_file, personal_values, plan,
     plan_bar, plan_files, plan_menu,
 )  # fmt: skip
 from retheme.parts import APPLETS, BAR, DOLPHIN, LAYOUT, PARTS, within
-from retheme.state import current, loaded, set_loaded, undo_entries, undo_folder
+from retheme.state import REDO, UNDO, current, loaded, set_loaded, undo_entries
 
-__all__ = ["current", "load", "loaded", "save", "set_loaded", "take", "undo", "undo_entries"]
+__all__ = ["current", "load", "loaded", "redo", "save", "set_loaded", "take", "undo", "undo_entries"]
 
 KEEP_UNDO = 10
 ACCENT = ("General", "accentColorFromWallpaper")
@@ -62,11 +62,11 @@ def take(
     return s
 
 
-# ------------------------------------------------------------------ undo
+# ------------------------------------------------------------------ undo and redo
 
 
-def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
-    """Keep what loading ``target`` is about to change."""
+def _keep(kind: str, target: Layer, wallpapers: list[Wallpaper]) -> None:
+    """Keep what loading ``target`` is about to change, as a step of this kind."""
     parts = set(target.parts)
     if parts & {"panels", BAR}:  # one is in the other
         parts |= {"panels", BAR}
@@ -74,38 +74,54 @@ def _push_undo(target: Layer, wallpapers: list[Wallpaper]) -> None:
     store.note_uses(s)
     for part, content in target.parts.items():
         if part not in s.parts and part != "look.wallpaper":
-            s.parts[part] = Content()  # the user's own paths, none of which is there yet
+            s.parts[part] = Content(source=paths.roots())  # the user's own paths, if the configuration has none
         if within(part, "shortcuts"):
             # shortcuts are left alone if a theme lacks them: note those that are to go again
             for file, groups in content.settings.items():
                 for group, keys in groups.items():
                     have = s.parts[part].settings.setdefault(file, {}).setdefault(group, {})
                     have.update({k: None for k in keys if k not in have})
-        for name in content.files:  # the same for files
-            if name not in s.parts[part].files and not paths.place(name).exists():
-                s.parts[part].files[name] = None
+        for name in content.files:  # the same for files, and the configuration may not know those that are there
+            s.parts[part].files.setdefault(name, digest(paths.place(name)))
     s.title = " + ".join(dict.fromkeys(Ref.parse(r).name for r in loaded().values()))
-    folder = undo_folder() / f"{time.time_ns():020d}"
+    folder = state.folder(kind) / f"{time.time_ns():020d}"
     s.save(folder)
     state.write(folder, loaded())
-    for old in undo_entries()[KEEP_UNDO:]:
+    for old in state.entries(kind)[KEEP_UNDO:]:
         shutil.rmtree(old)
 
 
 def undo(*, restart: bool = True) -> tuple[Layer, Result]:
-    entries = undo_entries()
+    """Go back to before the last load. What is there now becomes a step of redo."""
+    return _go(UNDO, REDO, restart)
+
+
+def redo(*, restart: bool = True) -> tuple[Layer, Result]:
+    """Take back the last undo, which can then be done again."""
+    return _go(REDO, UNDO, restart)
+
+
+def _go(kind: str, other: str, restart: bool) -> tuple[Layer, Result]:
+    """To the newest step of this kind, which makes one of the other."""
+    entries, before = state.entries(kind), state.entries(other)
     if not entries:
-        raise SwitchError("nothing to undo")
+        raise SwitchError("nothing to undo" if kind == UNDO else "nothing to redo: that takes an undo, and no theme loaded since")
     step = Layer.load(entries[0])
     if older := zoom.noted(entries[0]):
         sizes, step.parts[DOLPHIN].silent = older
         if sizes:
             step.parts[DOLPHIN].settings[zoom.FILE] = sizes
     s, trouble = store.follow(step)
-    result = load(s, backup=False, force=True, restart=restart, trouble=trouble)
-    before = state.read(entries[0])
+    try:
+        result = load(s, step=other, force=True, restart=restart, trouble=trouble)
+    except Exception:
+        # the step is still there to try again, so what it got to is not one to come back to
+        for new in set(state.entries(other)) - set(before):
+            shutil.rmtree(new)
+        raise
+    origins = state.read(entries[0])
     # (the wallpaper is not in ``s`` if Plasma was not there to ask)
-    set_loaded({p: before.get(p) for p in (*s.parts, "look.wallpaper")})
+    set_loaded({p: origins.get(p) for p in (*s.parts, "look.wallpaper")})
     result.warnings += _name_snaps(s)
     shutil.rmtree(entries[0])
     store.tidy()
@@ -206,12 +222,13 @@ def save(name: str, parts: Iterable[str]) -> tuple[Layer, bool]:
 
 
 def load(
-    s: Layer, *, backup: bool = True, force: bool = False, restart: bool = True,
+    s: Layer, *, step: str = "", force: bool = False, restart: bool = True,
     trouble: Iterable[store.Trouble] = (),
 ) -> Result:  # fmt: skip
     """Load every part in ``s`` (choose with ``Layer.only``, then ``store.follow``, which also
     finds the ``trouble``). Raises :class:`SwitchError` before changing anything if something it
-    needs is missing (``force``: only warns). ``restart``: restart Plasma if fonts changed."""
+    needs is missing (``force``: only warns). ``restart``: restart Plasma if fonts changed.
+    ``step``: undo or redo is at work, and this is the kind of step that leads back."""
     trouble = [*trouble, *store.missing(s)]
     if any(t.kind == "error" for t in trouble) and not force:
         raise SwitchError("; ".join(t.text for t in trouble if t.kind == "error"))
@@ -232,8 +249,10 @@ def load(
         # Plasma writes its layout when it stops, and only reads it when it starts
         managed = live.stop_plasma()
     try:
-        if backup:
-            _push_undo(s, present)
+        _keep(step or UNDO, s, present)
+        if not step:  # from here, there is another way on
+            for old in state.entries(REDO):
+                shutil.rmtree(old)
         if any(p in s.parts for p in LAYOUT):
             # for the next layout with a taskbar, if this one has none
             personal.remember(personal.together(personal.remembered(), personal_values(s)))
@@ -280,7 +299,7 @@ def load(
         # something still running wrote its own values back
         names = ", ".join(sorted({f"{c.file} [{c.group}] {c.key}" for c in left})[:5])
         raise SwitchError(f"{len(left)} settings did not stick: {names}")
-    if backup:
+    if not step:
         set_loaded({p: content.theme for p, content in s.parts.items() if content.theme})
         warnings += _name_snaps(s)
         store.tidy()

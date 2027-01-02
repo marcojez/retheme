@@ -4,7 +4,7 @@ import pytest
 
 from retheme import cli, live, paths, shortcuts, store, switch
 from retheme.kconfig import KFile
-from retheme.layers import Layer, capture, plan, plan_files
+from retheme.layers import Layer, capture, plan, plan_files, Wallpaper
 from retheme.parts import MAYBE, APPLETS, PARTS
 
 LAYOUT = """\
@@ -150,6 +150,21 @@ def test_extra_paths(desktop, home):
     assert (home / ".vimrc").read_text() == "one"
 
 
+@pytest.mark.parametrize("there", [True, False])
+def test_files_the_configuration_does_not_name_come_back(desktop, home, there):
+    """A theme from elsewhere can have files that are not among one's own extra paths."""
+    (desktop / "retheme").mkdir()
+    (desktop / "retheme/extra-paths").write_text("~/.vimrc\n")
+    (home / ".vimrc").write_text("theirs")
+    cli.main(["save", "a:extra"])
+    (desktop / "retheme/extra-paths").unlink()
+    (home / ".vimrc").write_text("mine") if there else (home / ".vimrc").unlink()
+    cli.main(["a:extra"])
+    for command, text in (("undo", "mine" if there else None), ("redo", "theirs"), ("undo", "mine" if there else None)):
+        cli.main([command])
+        assert ((home / ".vimrc").read_text() if (home / ".vimrc").exists() else None) == text
+
+
 @pytest.mark.parametrize("bad", ["config/../../etc/passwd", "root/x", "config/", "home//etc/x"])
 def test_a_snapshot_cannot_write_outside_the_home(desktop, bad):
     with pytest.raises(ValueError):
@@ -238,6 +253,22 @@ def test_colours_as_kconfig_writes_them():
     assert live._setting("Color", "(u)", [0xFFC81E3C]) == {"color": "200,30,60"}
     assert live._setting("Color", "s", "1,2,3") == {"color": "1,2,3"}
     assert live._setting("Image", "s", "1,2,3") == "1,2,3"
+    assert live._setting("Image", "s", "#3c5a78") == "#3c5a78"
+
+
+@pytest.mark.parametrize(("text", "code"), [("60,90,120", "#3c5a78"), ("0,0,1,128", "#80000001"), ("0,0,0,0", "#00000000")])
+def test_colours_in_the_form_plasma_draws(monkeypatch, text, code):
+    """Given KConfig's text while it runs, it draws black. Themes still have that, whoever set the colour."""
+    calls = []
+    monkeypatch.setattr(live, "_busctl", lambda *args: calls.append(args) or "")
+    live.set_wallpaper(Wallpaper(0, "org.kde.color", {"Color": {"color": text}}))
+    assert f'writeConfig("Color", "{code}")' in calls[-1][-1]
+    assert live._setting("Color", "s", code) == {"color": text}
+
+
+def test_a_colour_that_is_none_stays_as_it_is():
+    for text in ("", "red", "1,2", "1,2,300", "a,b,c"):
+        assert live._hex(text) == text and live._setting("Color", "s", text) == {"color": text}
 
 
 # ------------------------------------------------------------------ Plasma

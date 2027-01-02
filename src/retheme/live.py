@@ -96,7 +96,21 @@ def _setting(key: str, kind: str, value: object) -> object:
     """A wallpaper setting; colours, a number or text depending on who set them, marked."""
     if kind == "(u)":
         return {"color": _rgb(value[0])}  # type: ignore[index]
-    return {"color": value} if kind == "s" and key.endswith("Color") else value
+    if kind == "s" and key.endswith("Color"):
+        return {"color": _rgb(int(value[1:].rjust(8, "f"), 16)) if _HEX.fullmatch(value) else value}  # type: ignore[index, arg-type]
+    return value
+
+
+_HEX = re.compile("#([0-9a-fA-F]{2}){3,4}")
+
+
+def _hex(colour: str) -> str:
+    """The same as ``#rrggbb``, or ``#aarrggbb``. Plasma understands that in its file and while it runs: there, it takes
+    KConfig's text for no colour at all, which is black."""
+    parts = colour.split(",")
+    if len(parts) not in (3, 4) or not all(p.strip().isdecimal() and int(p) < 256 for p in parts):
+        return colour
+    return "#" + "".join(f"{int(p):02x}" for p in parts[3:] + parts[:3])
 
 
 def _rgb(argb: int) -> str:
@@ -128,7 +142,7 @@ def set_wallpaper(w: Wallpaper) -> None:
     _busctl("call", *PLASMA, "setWallpaper", "sa{sv}u", w.plugin, str(count), *args, str(w.screen))
     if colours:  # which setWallpaper does not take in the form Plasma reports them
         group = json.dumps(["Wallpaper", w.plugin, "General"])
-        writes = "".join(f"d.writeConfig({json.dumps(k)}, {json.dumps(v)});"
+        writes = "".join(f"d.writeConfig({json.dumps(k)}, {json.dumps(_hex(v))});"
                          for k, v in colours.items())  # fmt: skip
         script = (f"for (const d of desktops()) if (d.screen == {w.screen}) "
                   f"{{ d.currentConfigGroup = {group}; {writes} }}")  # fmt: skip

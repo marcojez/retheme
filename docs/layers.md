@@ -116,6 +116,11 @@ Plasma keeps most of them inside the panel layout, though: `launchers` of the ta
 3. Check that everything it needs is there. If not, stop, unless `--force`.
 4. Take one undo step, write, tell the desktop, read back. Plasma restarts once at most.
 
+**Undo and redo** are loads, too, of a step in place of themes. A step has the parts that a load was about to change, as they
+were, and where each was from. Undo turns its step into one of redo with the desktop as it is by then, and redo the other way.
+So both bring back changes made by hand, and there are never more than ten of them together. Loading a theme deletes the steps
+of redo, once it is sure that nothing is missing; saving one does not. If going back fails, its step stays, to try again.
+
 `retheme a b` ends the same as `retheme a` and then `retheme b`, except that `always` (below) goes on
 top each time. There is a test for that.
 
@@ -239,7 +244,7 @@ A theme depends on the versions its parts point to, and on themes whose files it
 - If the whole theme is gone, loading stops; `--force` goes on and leaves those parts as they are.
 - `retheme clean` removes the versions nothing needs. It keeps the newest of each theme, those in use,
   in the configuration or in undo steps, and all that these depend on. It lists the rest and asks.
-- `retheme clean --undo` deletes the undo steps, too, and what only they needed. It shows them with their dates
+- `retheme clean --undo` deletes the steps of undo and redo, too, and what only they needed. It shows them with their dates
   first: a step can be the only copy of a desktop that was never saved.
 
 **Baking** makes a theme independent. `retheme bake mine` replaces its pointers by their content, with a copy of
