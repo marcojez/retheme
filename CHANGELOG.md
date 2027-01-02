@@ -3,7 +3,7 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
-## Next
+## 0.14.0
 
 **Panel layouts: other panels for any theme**, built into retheme like the tweaks. `retheme win95 kdepanel` has the looks of
 Windows 95 with KDE's own panel, and `retheme kdepanel` alone keeps the theme you have.
