@@ -370,9 +370,9 @@ def reasons(always: Iterable[Ref] = ()) -> dict[Ref, list[str]]:
         note(Ref.parse(text), f"the desktop now ({phrase(parts)})")
     for ref in always:
         note(ref, "“always” in the configuration")
-    for number, folder in enumerate(state.undo_entries(), 1):
+    for name, folder in state.steps():
         for ref in links(Layer.load(folder)):
-            note(ref, f"undo step {number}")
+            note(ref, name)
     for v in every():
         for ref in links(v):
             note(ref, v.ref.short)
@@ -467,11 +467,11 @@ def _take_back(refs: Iterable[Ref]) -> None:
 
 
 def _users(names: Iterable[str]) -> dict[str, list[str]]:
-    """Which of these icons, fonts and so on are in use -> by which versions. The desktop and the undo
-    steps count as well, but are not named."""
+    """Which of these icons, fonts and so on are in use -> by which versions. The desktop and the steps
+    of undo and redo count as well, but are not named."""
     names, have = list(names), assets.font_files()
     now = capture("now", expand(["look", "panels", "desktop", "windows"]))
-    layers = [("", now), *(("", Layer.load(f)) for f in state.undo_entries())]
+    layers = [("", now), *(("", Layer.load(f)) for _, f in state.steps())]
     out: dict[str, list[str]] = {}
     linked: dict[Path, set[Path]] = {}
     for user, layer in (*layers, *((str(v.ref), v) for v in every())):

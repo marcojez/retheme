@@ -1,4 +1,4 @@
-"""What is in use: which theme each part of the desktop came from, and the undo steps."""
+"""What is in use: which theme each part of the desktop came from, and the steps of undo and redo."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from retheme.layers import Ref
 from retheme.parts import PARTS
 
 LOADED = "loaded.json"
+UNDO, REDO = "undo", "redo"  # both keep states of the desktop, in folders called so
 
 
 def loaded() -> dict[str, str]:
@@ -42,10 +43,23 @@ def current() -> str:
     return Ref.parse(loaded().get("look.colors", "")).name
 
 
+def folder(kind: str) -> Path:
+    return paths.state() / kind
+
+
+def entries(kind: str) -> list[Path]:
+    """Saved states, newest first: the one that undo or redo goes to next."""
+    return sorted((p for p in folder(kind).glob("[0-9]*") if p.is_dir()), reverse=True)
+
+
 def undo_folder() -> Path:
-    return paths.state() / "undo"
+    return folder(UNDO)
 
 
 def undo_entries() -> list[Path]:
-    """Saved states, newest first."""
-    return sorted((p for p in undo_folder().glob("[0-9]*") if p.is_dir()), reverse=True)
+    return entries(UNDO)
+
+
+def steps() -> list[tuple[str, Path]]:
+    """All of both, with what they are called: "undo step 1". Whatever they need has to stay."""
+    return [(f"{kind} step {number}", path) for kind in (UNDO, REDO) for number, path in enumerate(entries(kind), 1)]

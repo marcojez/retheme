@@ -85,6 +85,91 @@ def test_undo_restores_the_files(desktop):
         cli.main(["undo"])
 
 
+def settings(home):
+    """All there is, by file and group. A file without any is as good as none."""
+    files = {k: KFile(v) for k, v in state(home).items()}
+    return {k: {g: dict(f.items(g)) for g in f.groups()} for k, f in files.items() if f.groups()}
+
+
+def redo_entries():
+    return switch.state.entries("redo")
+
+
+def test_redo_goes_forward_again(desktop, capsys):
+    """Through several steps, there and back, each time to just what it was."""
+    seen = [(settings(desktop), "")]
+    for name in ("win95", "grid", "amiga"):
+        packs.install(name)
+        cli.main([name])
+        seen.append((settings(desktop), name))
+    for _ in range(2):
+        for command, way in (("undo", seen[-2::-1]), ("redo", seen[1:])):
+            for expected, name in way:
+                cli.main([command])
+                assert (settings(desktop), switch.current()) == (expected, name), command
+            assert len(switch.undo_entries()) + len(redo_entries()) == 3
+            with pytest.raises(SystemExit, match=f"nothing to {command}"):
+                cli.main([command])
+            assert (settings(desktop), switch.current()) == way[-1]
+    capsys.readouterr()
+    cli.main(["undo"])
+    cli.main(["redo"])
+    back, forward = capsys.readouterr().out.splitlines()
+    assert back.startswith("Back to grid (") and back.endswith("Forward again: retheme redo")
+    assert forward.startswith("Forward to amiga (") and forward.endswith("Back: retheme undo")
+
+
+def test_redo_ends_with_the_next_theme(desktop, monkeypatch):
+    for name in ("win95", "grid"):
+        packs.install(name)
+    cli.main(["win95"])
+    cli.main(["undo"])
+    cli.main(["grid", "-n"])
+    cli.main(["save", "mine"])
+    with monkeypatch.context() as m:
+        m.setattr(store, "missing", lambda layer, have=None: [store.Trouble("error", "look.icons", "not there")])
+        with pytest.raises(SystemExit, match="not there"):
+            cli.main(["grid"])
+    assert len(redo_entries()) == 1, "none of these has changed the desktop"
+    cli.main(["grid"])
+    with pytest.raises(SystemExit, match="nothing to redo: that takes an undo, and no theme loaded since"):
+        cli.main(["redo"])
+    assert switch.current() == "grid"
+
+
+def test_changes_made_by_hand_after_undo_are_kept_by_redo(desktop):
+    """Redo goes over them, as loading the theme would, and undo brings them back."""
+    packs.install("win95")
+    cli.main(["win95"])
+    cli.main(["undo"])
+    f = KFile.read(desktop / ".config/kdeglobals")
+    f.set("General", "AccentColor", "9,9,9")
+    f.write(desktop / ".config/kdeglobals")
+    cli.main(["redo"])
+    assert KFile.read(desktop / ".config/kdeglobals").get("General", "AccentColor") is None
+    cli.main(["undo"])
+    assert KFile.read(desktop / ".config/kdeglobals").get("General", "AccentColor") == "9,9,9"
+
+
+def test_an_undo_that_failed_can_be_tried_again(desktop, monkeypatch):
+    packs.install("win95")
+    cli.main(["win95"])
+    themed = settings(desktop)
+
+    def meddle(s, changes, restart, *profile):
+        (desktop / ".config/plasmarc").write_text("[Theme]\nname=other\n")
+        return []
+
+    with monkeypatch.context() as m:
+        m.setattr(switch, "_tell", meddle)
+        with pytest.raises(SystemExit, match="did not stick: plasmarc"):
+            cli.main(["undo"])
+    assert len(switch.undo_entries()) == 1 and redo_entries() == []
+    (desktop / ".config/plasmarc").write_text("")
+    cli.main(["undo"])
+    assert switch.current() == "" and len(redo_entries()) == 1 and settings(desktop) != themed
+
+
 def test_undo_without_a_global_theme_marker(desktop):
     marker = desktop / ".config/kdedefaults/package"
     marker.unlink()

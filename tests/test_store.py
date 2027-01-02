@@ -198,6 +198,26 @@ def test_undo_steps_need_their_versions(desktop, home):
     assert (home / f".local/share/aurorae/themes/Retheme-win95-{old.hash[:7]}").exists()
 
 
+def test_redo_steps_need_their_versions(desktop, home, capsys):
+    old, _ = packs.install("win95")
+    cli.main(["win95"])
+    cli.main(["undo"])
+    assert store.reasons()[old.ref] == ["redo step 1"]
+    store.add(Layer("win95", old.parts, "builtin", "x", assets={}, family=old.family))
+    assert compare.unneeded([]) == [] and [v.ref for v in compare.unneeded([], undo=False)] == [old.ref]
+    with pytest.raises(SystemExit, match="redo step 1"):
+        cli.main(["remove", old.ref.short])
+    store.tidy()
+    cli.main(["redo"])
+    assert (home / f".local/share/aurorae/themes/Retheme-win95-{old.hash[:7]}").exists()
+    cli.main(["undo"])
+    capsys.readouterr()
+    cli.main(["clean", "--undo", "--yes"])
+    said = capsys.readouterr().out
+    assert "redo step 1" in said and "Deleted 1 version and 1 step of undo and redo" in said
+    assert state.steps() == [] and not store.get(old.ref)
+
+
 def test_cleaning_up(desktop, capsys, monkeypatch):
     for x in "123":
         theme("a", icons=x)
@@ -232,7 +252,7 @@ def test_cleaning_up_the_undo_steps(desktop, capsys, monkeypatch):
     capsys.readouterr()
     cli.main(["clean"])
     said = capsys.readouterr().out
-    assert "1 more version only needed by undo steps: retheme clean --undo" in said and store.get(old.ref)
+    assert "1 more version only needed by undo and redo steps: retheme clean --undo" in said and store.get(old.ref)
     with pytest.raises(SystemExit, match="add --yes"):
         monkeypatch.setattr("sys.stdin", open("/dev/null"))
         cli.main(["clean", "--undo"])
@@ -240,7 +260,7 @@ def test_cleaning_up_the_undo_steps(desktop, capsys, monkeypatch):
     assert "undo step 1" in said and "undo step 2" in said and "only copy" in said and old.ref.short in said
     assert len(state.undo_entries()) == 2 and store.get(old.ref)
     cli.main(["clean", "--undo", "--yes"])
-    assert "Deleted 1 version and 2 undo steps" in capsys.readouterr().out
+    assert "Deleted 1 version and 2 steps of undo and redo" in capsys.readouterr().out
     assert state.undo_entries() == [] and [v.value("kdeglobals", "Icons", "Theme") for v in store.every()] == ["2"]
     cli.main(["clean", "--undo"])
     assert "nothing to clean up" in capsys.readouterr().out

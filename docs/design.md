@@ -36,7 +36,7 @@ file that is not in it.
 ## Loading
 
 1. `store.missing`: are all the themes, icons and fonts there? If not, stop.
-2. Keep the parts it is about to change for `undo`.
+2. Keep the parts it is about to change for `undo` (or for `redo`, if this is an undo).
 3. Switch off *accent colour from wallpaper*. While it is on, Plasma answers a new wallpaper
    by rewriting the colours that were just set. If the look wants it, it goes on last.
 4. Edit the files, line by line: comments, order and unknown keys stay as they are
