@@ -251,7 +251,7 @@ _TEXT = r'''# retheme's configuration.
 #
 # The tweaks built into retheme are good for this, too ("retheme list" shows them): with
 # "notitle", maximized windows have no title bar whatever you load, and "retheme win95 title"
-# makes an exception.
+# makes an exception. With "kdepanel", every theme gets KDE's own panel in place of its own.
 #
 #     always = ["myfonts", "mine:look.pointer.size", "notitle"]
 

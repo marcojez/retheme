@@ -23,7 +23,7 @@ class Chosen:
 
     text: str
     layer: Layer
-    named: bool  # its parts were named, or it is a tweak, so the configuration has no say
+    named: frozenset[str]  # the parts that were asked for by name, or by that of a tweak: the configuration has no say in them
     left_out: list[str] = field(default_factory=list)
     rules: list[config.Choice] = field(default_factory=list)
     trouble: list[store.Trouble] = field(default_factory=list)
@@ -79,16 +79,16 @@ def choose(text: str, settings: config.Config) -> Chosen:
     foreign = False
     tweak = tweaks.is_one(layer)
     if parts is not None:
-        wanted = only(name, parts, layer.parts)
-    elif tweak:
-        wanted = list(layer.parts)
+        wanted = named = only(name, parts, layer.parts)
     else:
-        wanted = settings.chosen("load", name, layer.origin, layer.parts)
+        named = [tweaks.ALL[name].part] if tweak else []
+        allowed = settings.chosen("load", name, layer.origin, layer.parts)
+        wanted = [p for p in layer.parts if p in named or p in allowed]
         left_out = [p for p in layer.parts if p not in wanted]
         rules = settings.matching("load", name, layer.origin)
-        foreign = not settings.trusts(layer.origin)
+        foreign = not tweak and not settings.trusts(layer.origin)
     full, trouble = store.follow(layer.only(wanted))
-    return Chosen(text, full, parts is not None or tweak, left_out, rules, trouble, foreign)
+    return Chosen(text, full, frozenset(named), left_out, rules, trouble, foreign)
 
 
 def only(name: str, parts: str, available: Iterable[str]) -> list[str]:
@@ -102,13 +102,13 @@ def only(name: str, parts: str, available: Iterable[str]) -> list[str]:
 
 def merge(texts: Iterable[str], settings: config.Config) -> tuple[Layer, list[Chosen]]:
     """The themes as one layer, with those of ``always`` on top: below only the parts that were
-    named on the command line, as those of tweaks are."""
+    named on the command line, as what tweaks are for is."""
     asked = [choose(text, settings) for text in texts]
     try:
         always = [choose(text, settings) for text in settings.always]
     except ChoiceError as error:
         raise ChoiceError(f"{config.file()}, always: {error}") from None
-    named = {p for c in asked if c.named for p in c.layer.parts}
+    named = {p for c in asked for p in c.named}
     for c in always:
         c.layer = c.layer.only([p for p in c.layer.parts if p not in named])
     chosen = asked + [c for c in always if c.layer.parts]

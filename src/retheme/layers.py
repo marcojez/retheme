@@ -21,7 +21,7 @@ from typing import NamedTuple
 from retheme import clock, jsonc, konsole, layout, maximized, paths, personal, shortcuts, source, zoom
 from retheme.kconfig import KFile, base_name
 from retheme.parts import (
-    APPLETS, BAR, DEFAULTS, DOLPHIN, LAYOUT, MAXIMIZED, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of,
+    APPLETS, BAR, DEFAULTS, DOLPHIN, INTERFACE, LAYOUT, MAXIMIZED, MAYBE, MENU, PARTS, PERSONAL, Settings, part_of,
     within,
 )  # fmt: skip
 
@@ -539,6 +539,15 @@ def personal_values(target: Layer) -> personal.Values:
     return {**kept, **own}
 
 
+def _letters(target: Layer) -> clock.Letters:
+    """What the text in menus is like once ``target`` is loaded."""
+    key = "kdeglobals", "General", "font"
+    if INTERFACE in target.parts:
+        return clock.letters(target.only([INTERFACE]).value(*key))
+    files = (KFile.read(paths.config() / folder / key[0]) for folder in ("", DEFAULTS))
+    return clock.letters(next((font for f in files if (font := f.get(*key[1:]))), None))
+
+
 def _planned(target: Layer) -> tuple[personal.Layout, personal.Layout]:
     """The layout file as loading ``target`` makes it, and the panels' sizes. What the theme does
     not have stays, also inside of what it has: its panels get the user's pinned programs, and
@@ -550,10 +559,12 @@ def _planned(target: Layer) -> tuple[personal.Layout, personal.Layout]:
         desktops = target.parts["desktop"].settings.get(APPLETS, {})
     if "panels" in target.parts:
         own = target.parts["panels"].settings
-        bars, sizes = clock.fitted(own.get(APPLETS, {})), own.get(layout.VIEWS, {})
+        bars, sizes = clock.fitted(own.get(APPLETS, {}), _letters(target)), own.get(layout.VIEWS, {})
         # which of its updates Plasma has made is not for every theme to say
         views = {g: k for g, k in views.items() if not g.startswith(layout.VIEW)
                  and g not in sizes} | sizes  # fmt: skip
+    elif INTERFACE in target.parts:
+        bars = clock.refitted(bars, _letters(target))
     full, views = layout.join(desktops, bars, views)
     menus = target.parts[BAR].personal if BAR in target.parts else None
     full, views = layout.with_menus(
@@ -592,7 +603,7 @@ def plan(target: Layer) -> tuple[list[Change], dict[str, KFile]]:
         for file in dict.fromkeys((*own.settings, *PARTS[part].files)):
             if file not in own.silent:
                 files.setdefault(file, []).append(part)
-    if any(p in target.parts for p in LAYOUT):
+    if any(p in target.parts for p in LAYOUT) or (INTERFACE in target.parts and clock.follows(_groups(config / APPLETS))):
         for file, groups in zip((APPLETS, layout.VIEWS), _planned(target), strict=True):
             files.pop(file, None)
             now = _groups(config / file)

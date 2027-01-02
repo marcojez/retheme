@@ -158,7 +158,7 @@ def _by_itself(change: Change, follows: bool, layer: Layer) -> bool:
         return True
     if change.part not in ("panels", "desktop"):
         return False
-    if change.file == APPLETS and change.key in (clock.SIZE, clock.POINTS) and clock.kept(
+    if change.file == APPLETS and change.key in (clock.SIZE, clock.POINTS, clock.WEIGHT) and clock.kept(
         dict(KFile.read(paths.config() / APPLETS).items(change.group)), layer.value(APPLETS, change.group, clock.SIZE)):
         return True  # as large as the theme wants it, on the screen it was loaded for
     if change.new is None and (_TRAYS.search(change.group) or change.key in _FILLED_IN):

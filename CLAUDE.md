@@ -13,7 +13,7 @@ code does it); docs/plan.md says what is next.
   screenshots; several can run at once.
 - Installed with `--editable`, `retheme` runs from this folder: do larger changes in a git
   worktree.
-- `docs/images` is drawn by `tools/diagram.py`: change that, and run it.
+- `docs/images`: the diagrams are drawn by `tools/diagram.py`, the screenshots taken by `tools/pictures.sh`. Change these, and run them.
 - A new setting belongs in `parts.py` (which part it is in) and, for the default themes, in their
   `draw/package.py`.
 - How a version is hashed must not change: saved themes and packs name versions by their hash.

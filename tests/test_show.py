@@ -96,17 +96,17 @@ def test_list_is_grouped_by_origin_then_category(desktop, capsys):
         store.add(Layer(name, {"look.icons": Content({"kdeglobals": {"Icons": {"Theme": name}}})}, origin))
     cli.main(["save", "mine:icons"])
     capsys.readouterr()
-    own = list(tweaks.TWEAKS)
+    own, panels = list(tweaks.TWEAKS), list(tweaks.PANELS)
     assert headings(out(capsys, "list")) == [
         "Default themes", "Retro", "win95", "Tweaks", "small", "Installed from example.org", "cool", "Saved by you",
-        "mine", "Built into retheme", "Tweaks", *own]  # fmt: skip
+        "mine", "Built into retheme", "Tweaks", *own, "Panel layouts", *panels]  # fmt: skip
     assert headings(out(capsys, "list", "--by", "category,origin")) == [
         "Retro", "Default themes", "win95", "Other themes", "Installed from example.org", "cool", "Saved by you", "mine",
-        "Tweaks", "Default themes", "small", "Built into retheme", *own]  # fmt: skip
+        "Tweaks", "Default themes", "small", "Built into retheme", *own, "Panel layouts", "Built into retheme", *panels]  # fmt: skip
     assert headings(out(capsys, "list", "--by", "category")) == [
-        "Retro", "win95", "Other themes", "cool", "mine", "Tweaks", "small", *own]  # fmt: skip
+        "Retro", "win95", "Other themes", "cool", "mine", "Tweaks", "small", *own, "Panel layouts", *panels]  # fmt: skip
     assert headings(out(capsys, "list", "--by", "origin"))[:3] == ["Default themes", "win95", "small"]
-    assert headings(out(capsys, "list", "--by", "none")) == sorted(["win95", "small", "cool", "mine", *own])
+    assert headings(out(capsys, "list", "--by", "none")) == sorted(["win95", "small", "cool", "mine", *tweaks.ALL])
     data = {x["name"]: (x["category"], x["tweak"]) for x in json.loads(out(capsys, "list", "--json"))}
     assert [data[n] for n in ("win95", "small", "cool", "notitle")] == [
         ("Retro", False), ("Tweaks", True), ("", False), ("Tweaks", True)]  # fmt: skip

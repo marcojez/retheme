@@ -125,6 +125,43 @@ def test_nonsense_leaves_the_points(monkeypatch, pixels):
     assert clock.themed(clock.fitted(keys)) == keys
 
 
+@pytest.mark.parametrize(("font", "pixels"), [
+    ("Noto Sans,10,-1,5,400,0,0,0,0,0", 13), ("Retheme Chicago,10.5,-1,5,400", 14), ("Topaz,12", 16), ("A,-1,18,5,400", 18),
+    (None, 13), ("", 13), ("Noto Sans", 13), ("A,many,-1", 13), ("A,nan", 13), ("A,inf,-1,5,400", 13),
+])  # fmt: skip
+def test_how_high_a_font_is(font, pixels):
+    assert clock.letters(font) == (pixels, "400")
+
+
+@pytest.mark.parametrize(("weight", "means"), [("450", "450"), ("700", "700"), ("50", "400"), ("", "400"), ("bold", "400"), ("9999", "400")])
+def test_how_bold_a_font_is(weight, means):
+    assert clock.letters(f"Noto Sans,10,-1,5,{weight}").weight == means
+
+
+def test_a_clock_like_the_text(monkeypatch):
+    monkeypatch.setattr(clock, "densities", lambda: (DESK,))
+    keys = bars("11", clock.TEXT)
+    assert clock.follows(keys) and not clock.follows(bars())
+    large, small = clock.Letters(20, "700"), clock.Letters(16, "450")
+    fitted = clock.fitted(keys, small)
+    assert fitted[LOOKS]["fontSize"] == "12" and fitted[LOOKS]["fontWeight"] == "450" and clock.themed(fitted) == keys
+    assert clock.refitted(fitted, large) == clock.fitted(keys, large)
+    assert clock.refitted(clock.fitted(bars()), large) == clock.fitted(bars()), "a number of pixels stays what it is"
+    assert clock.kept(fitted[LOOKS], "11") and not clock.kept(fitted[LOOKS] | {"fontWeight": "700"}, "11")
+    plain = clock.fitted(keys)
+    del plain[LOOKS]["fontWeight"]  # as Plasma does with what is usual
+    assert clock.themed(plain) == keys and clock.kept(plain[LOOKS], "11")
+
+
+def test_how_bold_the_user_wants_it(monkeypatch):
+    monkeypatch.setattr(clock, "densities", lambda: (DESK,))
+    fitted = clock.fitted(bars("11", clock.TEXT), clock.Letters(16, "450"))
+    fitted[LOOKS]["fontWeight"] = "700"
+    saved = clock.themed(fitted)
+    assert saved == bars("11", clock.TEXT, fontWeight="700")
+    assert clock.fitted(saved, clock.Letters(20, "450"))[LOOKS]["fontWeight"] == "700"
+
+
 def test_without_a_screen_the_points_stay(monkeypatch):
     monkeypatch.setattr(clock, "densities", tuple)
     assert clock.fitted(bars())[LOOKS]["fontSize"] == "12"
