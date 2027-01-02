@@ -48,6 +48,34 @@ def icon_theme(name: str) -> bool:
     return icon_folder(name) is not None
 
 
+def icon_themes(*names: str | None) -> Iterator[tuple[str, Path]]:
+    """These icon themes, and those that they fall back to. Not the last one of all: hicolor holds the
+    icons of installed programs."""
+    seen, queue = {"hicolor"}, [*names]
+    while queue:
+        name = queue.pop(0)
+        folder = icon_folder(name) if name and name not in seen else None
+        if not name or not folder:
+            continue
+        seen.add(name)
+        yield name, folder
+        parents = KFile.read(folder / "index.theme").get("Icon Theme", "Inherits") or ""
+        queue += [p.strip() for p in parents.split(",")]
+
+
+def icon(theme: str, names: Iterable[str]) -> str | None:
+    """The first of these names for which an icon theme has an icon, or one that it falls back to."""
+    names = list(names)
+    for _, folder in icon_themes(theme):
+        index = KFile.read(folder / "index.theme")
+        listed = (index.get("Icon Theme", key) or "" for key in ("Directories", "ScaledDirectories"))
+        sizes = [folder / size.strip() for sizes in listed for size in sizes.split(",") if size.strip()]
+        for name in names:
+            if any((size / f"{name}{end}").exists() for size in sizes for end in (".svg", ".png", ".svgz", ".xpm")):
+                return name
+    return None
+
+
 def linked(top: Path) -> set[Path]:
     """The icon themes next to this one that links in it lead to."""
     around, own = os.path.realpath(top.parent) + "/", os.path.realpath(top)
@@ -310,18 +338,9 @@ def needs(s: Layer, *, fonts: bool = True,
 def extras(s: Layer, *, have: dict[str, list[Face]] | None = None) -> Iterator[Need]:
     """What makes it complete, but is not missed enough to refuse loading it: the icon themes
     that others fall back to, the terminal's colours and the less prominent fonts."""
-    seen: set[str] = set()
-    queue = [s.value("kdeglobals", "Icons", "Theme"), s.value("kcminputrc", "Mouse", "cursorTheme")]
-    while queue:
-        name = queue.pop(0)
-        # (hicolor holds the icons of installed programs)
-        folder = icon_folder(name) if name and name not in {*seen, "hicolor"} else None
-        if not name or not folder:
-            continue
-        seen.add(name)
+    named = s.value("kdeglobals", "Icons", "Theme"), s.value("kcminputrc", "Mouse", "cursorTheme")
+    for name, folder in icon_themes(*named):
         yield Need("icon theme", name, (folder,))
-        parents = KFile.read(folder / "index.theme").get("Icon Theme", "Inherits") or ""
-        queue += [p.strip() for p in parents.split(",")]
     yield from _additions(s)
     fonts = [("look.fonts.interface", s.value("kdeglobals", "General", k))
              for k in ("menuFont", "toolBarFont", "smallestReadableFont")]  # fmt: skip

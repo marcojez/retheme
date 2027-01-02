@@ -14,6 +14,7 @@ What a theme is, and the rules, are in [layers.md](layers.md). In the code:
 | `switch.py`, `live.py` | writes it, and tells the running desktop |
 | `layout.py`, `personal.py`, `favourites.py` | inside the panel layout: panels, menus, pinned programs, the menu's favourites |
 | `clock.py` | the size of the clock in a panel, in pixels for each screen |
+| `snaps.py` | the theme's icons for programs installed as snaps, which name a picture instead of an icon |
 | `zoom.py` | the size of icons in Dolphin: how that part is stored, and read from themes from before it was one |
 | `kconfig.py`, `jsonc.py` | edit KDE's and VS Code's settings files |
 | `assets.py`, `archive.py` | what a theme needs; packing and unpacking it |
@@ -42,6 +43,10 @@ file that is not in it.
    (`kconfig.py`). Files are replaced atomically.
 5. Tell KWin, Plasma and running applications over D-Bus (`live.py`).
 6. Read everything back.
+
+**Snaps**: their menu entries get a copy in the user's folder that names an icon, if the icons are from a theme that
+has it. This is not a setting of a theme, so it is neither saved nor compared: `snaps.follow` works it out again each time
+icons are loaded or undone. KDE's own services notice changed entries by themselves.
 
 **Panels**: Plasma writes its layout file when it stops and reads it only when it starts, so
 it is stopped before the undo state is taken and started once everything is written, even if

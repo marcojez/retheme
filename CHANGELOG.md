@@ -3,6 +3,17 @@
 What is new for people who use retheme, newest first. How versions are numbered is in
 [CONTRIBUTING.md](CONTRIBUTING.md#versions).
 
+## 0.13.0
+
+**Programs installed as snaps get the theme's icon, too**, such as Firefox in Kubuntu. Their menu entries name a picture of
+their own, so icon themes had no say.
+
+- While icons from a theme are loaded, `~/.local/share/applications` has a copy of such an entry that differs only in the icon.
+  It is for all places at once: menus, pinned programs, open windows. What you pinned, and your default browser, stay.
+- Only programs that the theme has an icon for get one, and entries you changed yourself are never touched.
+- Windows that are open keep the old icon in their title bar until you open them again.
+- `retheme undo` brings the snap's own icon back. So does choosing other icons in the system's settings, if they have none for it.
+
 ## 0.12.0
 
 **Konsole has one profile for all themes, “Retheme”**, in place of one for each that is installed. They all were in its menu

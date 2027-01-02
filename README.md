@@ -369,6 +369,7 @@ retheme export mine other --file cool_themes.tar.gz
 | Undo steps (the last 10) | `~/.local/state/retheme` |
 | Copies for KDE of the themes' files | the usual KDE folders, named `Retheme-*` or `org.retheme.*` |
 | Icons and fonts that came with themes | `~/.local/share/icons` and `fonts`; they go when no theme uses them any more |
+| Menu entries of snaps, with the theme's icon | `~/.local/share/applications`; they go with the theme's icons. Each says in its first line that it is from retheme |
 
 Load a look of your own first, then:
 
