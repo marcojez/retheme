@@ -3,7 +3,7 @@
 Python tool that switches, saves and restores KDE Plasma looks. Its default themes are in another
 repository, retheme-default-themes (usually next to this folder). Start with README.md, docs/layers.md
 (what a theme is, and the rules), docs/packs.md (how themes are installed) and docs/design.md (how the
-code does it); docs/plan.md says what is next.
+code does it).
 
 - Branches, versions and releases: CONTRIBUTING.md. Merge, push or release only when asked.
 - Tests: `python3 -m pytest` (a minute). They run in a temporary home without a session bus, with
